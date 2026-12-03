@@ -34,6 +34,14 @@ export default async function WorkspacesPage() {
     },
   });
 
+  // Colaborador de projeto não tem o que fazer aqui
+  if (
+    workspaceMemberships.length === 0 &&
+    (await prisma.projectMember.findFirst({ where: { userId: session.user.id } }))
+  ) {
+    redirect("/projects");
+  }
+
   const workspaces = workspaceMemberships.map((wm) => ({
     ...wm.workspace,
     role: wm.role,

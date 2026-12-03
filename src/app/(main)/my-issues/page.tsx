@@ -144,7 +144,7 @@ export default async function MyIssuesPage() {
 
   return (
     <PermissionsProvider value={permissions}>
-    <div className="min-h-screen bg-surface">
+    <div className="min-h-screen bg-surface p-8">
       <MyIssuesClient
         defaultProjectId={workspaceMember ? undefined : projects[0]?.id}
         issues={serializedIssues}

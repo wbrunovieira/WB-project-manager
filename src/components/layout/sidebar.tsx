@@ -15,7 +15,7 @@ const navigation = [
   { name: "API Keys", href: "/settings", icon: KeyRound },
 ];
 
-export function Sidebar() {
+export function Sidebar({ isCollaborator = false }: { isCollaborator?: boolean }) {
   const pathname = usePathname();
 
   return (
@@ -32,7 +32,7 @@ export function Sidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 space-y-1 px-3 py-6">
-        {navigation.map((item) => {
+        {navigation.filter((item) => !(isCollaborator && item.href === "/workspaces")).map((item) => {
           const isActive = pathname === item.href;
           return (
             <Link

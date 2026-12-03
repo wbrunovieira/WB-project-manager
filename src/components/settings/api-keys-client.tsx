@@ -88,7 +88,12 @@ export function ApiKeysClient() {
             {key.revokedAt ? (
               <span className="text-red-400">revogada</span>
             ) : (
-              <Button variant="outline" size="sm" onClick={() => revoke(key.id)}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => revoke(key.id)}
+                className="border-brand/40 bg-brand/5 text-gray-100 hover:bg-brand/20"
+              >
                 Revogar
               </Button>
             )}

@@ -527,7 +527,7 @@ export function MyIssuesClient({
         </div>
       ) : groupBy === "none" ? (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <div className="overflow-hidden rounded-lg border border-brand/20 bg-gradient-to-r from-brand/5 to-transparent">
+          <div className="overflow-x-auto rounded-lg border border-brand/20 bg-gradient-to-r from-brand/5 to-transparent">
             <table className="min-w-full divide-y divide-brand/20">
               <thead className="bg-brand/10">
                 <tr>
@@ -578,7 +578,7 @@ export function MyIssuesClient({
         <div className="space-y-6">
           {Object.entries(groupedIssues as Record<string, Issue[]>).map(([groupKey, groupIssues]) => (
             <DndContext key={groupKey} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-              <div className="overflow-hidden rounded-lg border border-brand/20 bg-gradient-to-r from-brand/5 to-transparent">
+              <div className="overflow-x-auto rounded-lg border border-brand/20 bg-gradient-to-r from-brand/5 to-transparent">
                 <div className="bg-brand/10 px-6 py-3 border-b border-brand/20">
                   <h3 className="font-semibold text-gray-100">
                     {groupKey} ({groupIssues.length})
@@ -643,7 +643,7 @@ export function MyIssuesClient({
                 <div className="space-y-4 p-4">
                   {Object.entries(subGroups).map(([subKey, subIssues]) => (
                     <DndContext key={subKey} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                      <div className="overflow-hidden rounded-lg border border-brand/20">
+                      <div className="overflow-x-auto rounded-lg border border-brand/20">
                         <div className="bg-brand/10 px-6 py-2 border-b border-brand/20">
                           <h3 className="font-medium text-gray-200">
                             {subKey} ({subIssues.length})
