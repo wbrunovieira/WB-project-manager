@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermissions } from "@/contexts/permissions-context";
 import { useState, useEffect, useMemo } from "react";
 import { Plus, Edit, Trash2, GripVertical, Circle, CheckCircle2, XCircle, ChevronDown, ChevronUp, Target, User, Calendar, Clock, AlertCircle, Lock, MoreVertical, ArrowUp, ArrowDown, Link2, Files, ClipboardCopy, Search, X } from "lucide-react";
 import { TimerButton } from "@/components/time-tracker/timer-button";
@@ -147,6 +148,7 @@ function SortableIssueCard({
   onCopyLink,
   onDuplicate,
 }: SortableIssueCardProps) {
+  const { canManage, canWrite } = usePermissions();
   const [isExpanded, setIsExpanded] = useState(false);
   const { isIssueTracking } = useTimeTracker();
   const isTimerActive = isIssueTracking(issue.id);
@@ -158,7 +160,7 @@ function SortableIssueCard({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: issue.id });
+  } = useSortable({ id: issue.id, disabled: !canManage });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -537,40 +539,40 @@ function SortableIssueCard({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuItem onClick={() => onMoveToTop(issue.id)} className="cursor-pointer">
+              {canManage && (<DropdownMenuItem onClick={() => onMoveToTop(issue.id)} className="cursor-pointer">
                 <ArrowUp className="mr-2 h-4 w-4" />
                 Move to Top
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onMoveToBottom(issue.id)} className="cursor-pointer">
+              </DropdownMenuItem>)}
+              {canManage && (<DropdownMenuItem onClick={() => onMoveToBottom(issue.id)} className="cursor-pointer">
                 <ArrowDown className="mr-2 h-4 w-4" />
                 Move to Bottom
-              </DropdownMenuItem>
+              </DropdownMenuItem>)}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => onDuplicate(issue)} className="cursor-pointer">
+              {canWrite && (<DropdownMenuItem onClick={() => onDuplicate(issue)} className="cursor-pointer">
                 <Files className="mr-2 h-4 w-4" />
                 Duplicate Issue
-              </DropdownMenuItem>
+              </DropdownMenuItem>)}
               <DropdownMenuItem onClick={() => onCopyLink(issue)} className="cursor-pointer">
                 <Link2 className="mr-2 h-4 w-4" />
                 Copy Issue Link
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem
+              {canWrite && (<DropdownMenuItem
                 onClick={() => !isTimerActive && onEdit(issue)}
                 disabled={isTimerActive}
                 className="cursor-pointer"
               >
                 {isTimerActive ? <Lock className="mr-2 h-4 w-4" /> : <Edit className="mr-2 h-4 w-4" />}
                 Edit
-              </DropdownMenuItem>
-              <DropdownMenuItem
+              </DropdownMenuItem>)}
+              {canManage && (<DropdownMenuItem
                 onClick={() => !isTimerActive && onDelete(issue)}
                 disabled={isTimerActive}
                 className="cursor-pointer text-red-600 focus:text-red-600"
               >
                 {isTimerActive ? <Lock className="mr-2 h-4 w-4" /> : <Trash2 className="mr-2 h-4 w-4" />}
                 Delete
-              </DropdownMenuItem>
+              </DropdownMenuItem>)}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -785,40 +787,40 @@ function SortableIssueCard({
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-56">
-        <ContextMenuItem onClick={() => onMoveToTop(issue.id)} className="cursor-pointer">
+        {canManage && (<ContextMenuItem onClick={() => onMoveToTop(issue.id)} className="cursor-pointer">
           <ArrowUp className="mr-2 h-4 w-4" />
           Move to Top
-        </ContextMenuItem>
-        <ContextMenuItem onClick={() => onMoveToBottom(issue.id)} className="cursor-pointer">
+        </ContextMenuItem>)}
+        {canManage && (<ContextMenuItem onClick={() => onMoveToBottom(issue.id)} className="cursor-pointer">
           <ArrowDown className="mr-2 h-4 w-4" />
           Move to Bottom
-        </ContextMenuItem>
+        </ContextMenuItem>)}
         <ContextMenuSeparator />
-        <ContextMenuItem onClick={() => onDuplicate(issue)} className="cursor-pointer">
+        {canWrite && (<ContextMenuItem onClick={() => onDuplicate(issue)} className="cursor-pointer">
           <Files className="mr-2 h-4 w-4" />
           Duplicate Issue
-        </ContextMenuItem>
+        </ContextMenuItem>)}
         <ContextMenuItem onClick={() => onCopyLink(issue)} className="cursor-pointer">
           <Link2 className="mr-2 h-4 w-4" />
           Copy Issue Link
         </ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem
+        {canWrite && (<ContextMenuItem
           onClick={() => !isTimerActive && onEdit(issue)}
           disabled={isTimerActive}
           className="cursor-pointer"
         >
           {isTimerActive ? <Lock className="mr-2 h-4 w-4" /> : <Edit className="mr-2 h-4 w-4" />}
           Edit
-        </ContextMenuItem>
-        <ContextMenuItem
+        </ContextMenuItem>)}
+        {canManage && (<ContextMenuItem
           onClick={() => !isTimerActive && onDelete(issue)}
           disabled={isTimerActive}
           className="cursor-pointer text-red-600 focus:text-red-600"
         >
           {isTimerActive ? <Lock className="mr-2 h-4 w-4" /> : <Trash2 className="mr-2 h-4 w-4" />}
           Delete
-        </ContextMenuItem>
+        </ContextMenuItem>)}
       </ContextMenuContent>
     </ContextMenu>
   );
@@ -835,6 +837,7 @@ export function ProjectIssuesClient({
   onIssueCreated,
   onIssueUpdated,
 }: ProjectIssuesClientProps) {
+  const { canWrite } = usePermissions();
   const router = useRouter();
   const [issuesByStatus, setIssuesByStatus] = useState(initialIssuesByStatus);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -1365,10 +1368,10 @@ export function ProjectIssuesClient({
       <div className="mb-6 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-semibold text-gray-100">Issues</h2>
-          <Button onClick={() => setIsCreateModalOpen(true)} className="bg-accent text-gray-900 hover:bg-accent/90">
+          {canWrite && (<Button onClick={() => setIsCreateModalOpen(true)} className="bg-accent text-gray-900 hover:bg-accent/90">
             <Plus className="mr-2 h-4 w-4" />
             New Issue
-          </Button>
+          </Button>)}
         </div>
 
         <div className="flex items-center gap-4">
@@ -1550,14 +1553,14 @@ export function ProjectIssuesClient({
         {totalIssues === 0 && (
           <div className="rounded-lg border border-brand/20 bg-gradient-to-r from-brand/5 to-transparent p-12 text-center">
             <p className="text-gray-300">No issues in this project yet</p>
-            <Button
+            {canWrite && (<Button
               onClick={() => setIsCreateModalOpen(true)}
               variant="outline"
               className="mt-4 border-brand/40 bg-brand/5 text-gray-100 hover:bg-brand/10 hover:border-brand/60"
             >
               <Plus className="mr-2 h-4 w-4" />
               Create First Issue
-            </Button>
+            </Button>)}
           </div>
         )}
       </div>

@@ -1,3 +1,5 @@
+import { issueScopeWhereFor, scopeFor, projectScopeWhere } from "@/lib/access";
+import { PermissionsProvider } from "@/contexts/permissions-context";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -13,9 +15,10 @@ export default async function MyIssuesPage() {
   // Get all issues assigned to or created by the user
   const issues = await prisma.issue.findMany({
     where: {
-      OR: [
-        { assigneeId: session.user.id },
-        { creatorId: session.user.id },
+      AND: [
+        // Quem perdeu o acesso não continua vendo as issues antigas
+        await issueScopeWhereFor(session.user.id as string),
+        { OR: [{ assigneeId: session.user.id }, { creatorId: session.user.id }] },
       ],
     },
     include: {
@@ -51,17 +54,27 @@ export default async function MyIssuesPage() {
     },
   });
 
-  // Get user's first workspace
-  const workspaceMember = await prisma.workspaceMember.findFirst({
-    where: { userId: session.user.id },
-    include: { workspace: true },
-  });
+  // O workspace do usuário ou, para colaborador, o do primeiro projeto dele
+  const userId = session.user.id as string;
+  const workspaceMember = await prisma.workspaceMember.findFirst({ where: { userId } });
+  const projectMember = workspaceMember
+    ? null
+    : await prisma.projectMember.findFirst({
+        where: { userId },
+        include: { project: { select: { workspaceId: true } } },
+      });
+  const workspaceId = workspaceMember?.workspaceId ?? projectMember?.project.workspaceId;
 
-  if (!workspaceMember) {
-    redirect("/login");
+  if (!workspaceId) {
+    return (
+      <div className="min-h-screen bg-surface p-8 text-gray-300">
+        Você ainda não tem acesso a nenhum projeto.
+      </div>
+    );
   }
 
-  const workspaceId = workspaceMember.workspaceId;
+  const scope = await scopeFor(userId);
+  const projectWhere = { AND: [projectScopeWhere(scope)], workspaceId };
 
   // Get statuses, users, and projects for create modal
   const statuses = await prisma.status.findMany({
@@ -77,11 +90,14 @@ export default async function MyIssuesPage() {
   });
 
   const users = await prisma.user.findMany({
-    where: {
-      workspaces: {
-        some: { workspaceId },
-      },
-    },
+    where: workspaceMember
+      ? {
+          OR: [
+            { workspaces: { some: { workspaceId } } },
+            { projectMemberships: { some: { project: { workspaceId } } } },
+          ],
+        }
+      : { id: { in: [userId, ...issues.flatMap((i) => (i.assigneeId ? [i.assigneeId] : []))] } },
     select: {
       id: true,
       name: true,
@@ -90,7 +106,7 @@ export default async function MyIssuesPage() {
   });
 
   const projects = await prisma.project.findMany({
-    where: { workspaceId },
+    where: projectWhere,
     select: {
       id: true,
       name: true,
@@ -99,11 +115,7 @@ export default async function MyIssuesPage() {
 
   // Get all milestones from workspace projects
   const milestones = await prisma.milestone.findMany({
-    where: {
-      project: {
-        workspaceId,
-      },
-    },
+    where: { project: projectWhere },
     select: {
       id: true,
       name: true,
@@ -120,9 +132,21 @@ export default async function MyIssuesPage() {
     resolvedAt: issue.resolvedAt?.toISOString() ?? null,
   }));
 
+  // Aqui há issues de vários projetos: quem não tem o workspace não apaga nem
+  // reordena, e toda issue nova precisa nascer num projeto
+  const isWorkspaceMember = Boolean(workspaceMember) && workspaceMember?.role !== "GUEST";
+  const permissions = {
+    seesAllIssues: Boolean(workspaceMember),
+    canWrite: Boolean(workspaceMember) ? isWorkspaceMember : scope.ownOnlyProjectIds.length + scope.managedProjectIds.length > 0,
+    canManage: isWorkspaceMember,
+    isWorkspaceMember,
+  };
+
   return (
+    <PermissionsProvider value={permissions}>
     <div className="min-h-screen bg-surface">
       <MyIssuesClient
+        defaultProjectId={workspaceMember ? undefined : projects[0]?.id}
         issues={serializedIssues}
         statuses={statuses}
         users={users}
@@ -131,5 +155,6 @@ export default async function MyIssuesPage() {
         workspaceId={workspaceId}
       />
     </div>
+    </PermissionsProvider>
   );
 }

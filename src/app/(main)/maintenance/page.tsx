@@ -1,3 +1,4 @@
+import { scopeFor, issueScopeWhere, projectScopeWhere } from "@/lib/access";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -10,18 +11,13 @@ export default async function MaintenanceDashboardPage() {
     redirect("/login");
   }
 
-  // Get user's workspaces
-  const workspaceMemberships = await prisma.workspaceMember.findMany({
-    where: { userId: session.user.id },
-    select: { workspaceId: true },
-  });
-
-  const workspaceIds = workspaceMemberships.map((wm) => wm.workspaceId);
+  const userId = session.user.id as string;
+  const scope = await scopeFor(userId);
 
   // Get all maintenance and bug issues
   const issues = await prisma.issue.findMany({
     where: {
-      workspaceId: { in: workspaceIds },
+      AND: [issueScopeWhere(userId, scope)],
       type: { in: ["MAINTENANCE", "BUG"] },
     },
     include: {
@@ -49,7 +45,7 @@ export default async function MaintenanceDashboardPage() {
   // Get all maintenance projects
   const maintenanceProjects = await prisma.project.findMany({
     where: {
-      workspaceId: { in: workspaceIds },
+      AND: [projectScopeWhere(scope)],
       type: "MAINTENANCE",
     },
     select: {
@@ -57,7 +53,7 @@ export default async function MaintenanceDashboardPage() {
       name: true,
       _count: {
         select: {
-          issues: true,
+          issues: { where: issueScopeWhere(userId, scope) },
         },
       },
     },

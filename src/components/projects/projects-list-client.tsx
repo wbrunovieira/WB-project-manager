@@ -64,6 +64,7 @@ interface WorkspaceWithProjects {
   id: string;
   name: string;
   icon: string | null;
+  canManage: boolean;
   projects: Project[];
 }
 
@@ -78,6 +79,7 @@ interface SortableProjectCardProps {
   /** Off while a search filter is active — the visible cards are no longer a
    *  contiguous slice of the workspace order, so a drop has no sane meaning. */
   draggable: boolean;
+  canManage: boolean;
 }
 
 function SortableProjectCard({
@@ -85,6 +87,7 @@ function SortableProjectCard({
   onEdit,
   onDelete,
   draggable,
+  canManage,
 }: SortableProjectCardProps) {
   const {
     attributes,
@@ -119,6 +122,7 @@ function SortableProjectCard({
       className="group relative flex flex-col rounded-xl border border-line bg-surface-raised p-4 transition-colors hover:border-line-strong hover:bg-surface-hover"
     >
       {/* Barra de ações — some até o hover/foco para não competir com o conteúdo */}
+      {canManage && (
       <div className="absolute right-2 top-2 z-10 flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
         {draggable && (
           <div
@@ -158,6 +162,7 @@ function SortableProjectCard({
           <Trash2 className="h-3.5 w-3.5" />
         </Button>
       </div>
+      )}
 
       <Link
         href={`/projects/${project.id}`}
@@ -441,7 +446,8 @@ export function ProjectsListClient({ workspacesWithProjects }: ProjectsListClien
                         project={project}
                         onEdit={setEditingProject}
                         onDelete={setDeletingProject}
-                        draggable={!isSearching}
+                        draggable={!isSearching && workspace.canManage}
+                        canManage={workspace.canManage}
                       />
                     ))}
                   </div>

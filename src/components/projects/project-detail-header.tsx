@@ -6,6 +6,8 @@ import { ArrowLeft, Edit, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EditProjectModal } from "./edit-project-modal";
 import { DeleteProjectDialog } from "./delete-project-dialog";
+import { ProjectMembersDialog } from "./project-members-dialog";
+import { usePermissions } from "@/contexts/permissions-context";
 
 interface Project {
   id: string;
@@ -18,9 +20,11 @@ interface Project {
 
 interface ProjectDetailHeaderProps {
   project: Project;
+  isWorkspaceAdmin: boolean;
 }
 
-export function ProjectDetailHeader({ project }: ProjectDetailHeaderProps) {
+export function ProjectDetailHeader({ project, isWorkspaceAdmin }: ProjectDetailHeaderProps) {
+  const { canManage, isWorkspaceMember } = usePermissions();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
@@ -57,6 +61,9 @@ export function ProjectDetailHeader({ project }: ProjectDetailHeaderProps) {
             {project.status.replace("_", " ")}
           </span>
 
+          {isWorkspaceAdmin && <ProjectMembersDialog projectId={project.id} />}
+
+          {canManage && (
           <Button
             variant="outline"
             size="icon"
@@ -65,7 +72,9 @@ export function ProjectDetailHeader({ project }: ProjectDetailHeaderProps) {
           >
             <Edit className="h-4 w-4" />
           </Button>
+          )}
 
+          {canManage && isWorkspaceMember && (
           <Button
             variant="outline"
             size="icon"
@@ -74,6 +83,7 @@ export function ProjectDetailHeader({ project }: ProjectDetailHeaderProps) {
           >
             <Trash2 className="h-4 w-4" />
           </Button>
+          )}
         </div>
       </div>
 

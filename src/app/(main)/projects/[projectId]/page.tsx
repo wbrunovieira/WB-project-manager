@@ -1,3 +1,5 @@
+import { PermissionsProvider } from "@/contexts/permissions-context";
+import { projectPermissionsFor, isOwnIssue } from "@/lib/access";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect, notFound } from "next/navigation";
@@ -18,6 +20,14 @@ export default async function ProjectDetailPage({
 
   const { projectId } = await params;
 
+  // Quem não alcança o projeto recebe o mesmo 404 de um projeto inexistente
+  const userId = session.user.id as string;
+  const permissions = await projectPermissionsFor(userId, projectId);
+
+  if (!permissions) {
+    notFound();
+  }
+
   const project = await prisma.project.findUnique({
     where: {
       id: projectId,
@@ -27,7 +37,8 @@ export default async function ProjectDetailPage({
       issues: {
         include: {
           status: true,
-          assignee: true,
+          // Nunca `assignee: true`: o objeto vai para o navegador com o hash da senha
+          assignee: { select: { id: true, name: true, email: true } },
           milestone: true,
           feature: true,
           labels: {
@@ -45,6 +56,10 @@ export default async function ProjectDetailPage({
 
   if (!project) {
     notFound();
+  }
+
+  if (!permissions.seesAllIssues) {
+    project.issues = project.issues.filter((issue) => isOwnIssue(userId, issue));
   }
 
   // Group issues by status type
@@ -141,20 +156,33 @@ export default async function ProjectDetailPage({
     },
   });
 
+  // Quem pode ser responsável: o workspace e os membros do projeto. O
+  // colaborador restrito só atribui a si — mas precisa ver o responsável atual,
+  // senão salvar a issue o removeria.
   const users = await prisma.user.findMany({
-    where: {
-      workspaces: {
-        some: {
-          workspaceId: project.workspaceId,
+    where: permissions.seesAllIssues
+      ? {
+          OR: [
+            { workspaces: { some: { workspaceId: project.workspaceId } } },
+            { projectMemberships: { some: { projectId: project.id } } },
+          ],
+        }
+      : {
+          id: {
+            in: [userId, ...project.issues.flatMap((i) => (i.assigneeId ? [i.assigneeId] : []))],
+          },
         },
-      },
-    },
     select: {
       id: true,
       name: true,
       email: true,
     },
   });
+
+  const membership = await prisma.workspaceMember.findUnique({
+    where: { userId_workspaceId: { userId, workspaceId: project.workspaceId } },
+  });
+  const isWorkspaceAdmin = membership?.role === "OWNER" || membership?.role === "ADMIN";
 
   // Get milestones for this project
   const milestones = await prisma.milestone.findMany({
@@ -177,11 +205,20 @@ export default async function ProjectDetailPage({
     },
   });
 
+  if (!permissions.seesAllIssues) {
+    for (const milestone of milestones) {
+      milestone.issues = milestone.issues.filter((issue) => isOwnIssue(userId, issue));
+      milestone._count = { issues: milestone.issues.length };
+    }
+  }
+
   return (
+    <PermissionsProvider value={permissions}>
     <div className="min-h-screen bg-surface p-8">
       {/* Header */}
       <div className="mb-12">
         <ProjectDetailHeader
+          isWorkspaceAdmin={isWorkspaceAdmin}
           project={{
             id: project.id,
             name: project.name,
@@ -299,5 +336,6 @@ export default async function ProjectDetailPage({
         workspaceId={project.workspaceId}
       />
     </div>
+    </PermissionsProvider>
   );
 }

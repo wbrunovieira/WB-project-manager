@@ -19,6 +19,7 @@ export function ProjectsHeader({ workspaces }: ProjectsHeaderProps) {
           Projects
         </h1>
 
+        {workspaces.length > 0 && (
         <Button
           onClick={() => setIsCreateModalOpen(true)}
           className="h-9 bg-accent font-medium text-accent-ink hover:bg-accent-hover"
@@ -26,6 +27,7 @@ export function ProjectsHeader({ workspaces }: ProjectsHeaderProps) {
           <Plus className="mr-1.5 h-4 w-4" />
           New project
         </Button>
+        )}
       </div>
 
       <CreateProjectModal

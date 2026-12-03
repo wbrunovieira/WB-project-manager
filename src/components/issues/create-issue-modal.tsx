@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermissions } from "@/contexts/permissions-context";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -79,10 +80,12 @@ export function CreateIssueModal({
   const [availableFeatures, setAvailableFeatures] = useState<FeatureType[]>([]);
   const [createAnother, setCreateAnother] = useState(false);
 
-  // Find Bruno Vieira's user ID
-  const brunoUser = users.find(
-    (user) => user.name === "Bruno Vieira" || user.email?.includes("bruno")
-  );
+  // Find Bruno Vieira's user ID. Colaborador restrito só atribui a si mesmo,
+  // então não recebe responsável pré-preenchido.
+  const { seesAllIssues } = usePermissions();
+  const brunoUser = seesAllIssues
+    ? users.find((user) => user.name === "Bruno Vieira" || user.email?.includes("bruno"))
+    : undefined;
 
   const {
     register,

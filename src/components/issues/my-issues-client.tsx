@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermissions } from "@/contexts/permissions-context";
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { Plus, Circle, CircleDot, CheckCircle2, XCircle, AlertCircle, Edit, Trash2, GripVertical, Target } from "lucide-react";
@@ -83,6 +84,7 @@ interface MyIssuesClientProps {
   projects: Array<{ id: string; name: string }>;
   milestones?: Array<{ id: string; name: string }>;
   workspaceId: string;
+  defaultProjectId?: string;
 }
 
 type GroupBy = "none" | "project" | "milestone" | "status" | "priority" | "label";
@@ -106,6 +108,7 @@ function SortableIssueRow({
   getPriorityIcon,
   getStatusIcon,
 }: SortableIssueRowProps) {
+  const { canManage, canWrite } = usePermissions();
   const {
     attributes,
     listeners,
@@ -113,7 +116,7 @@ function SortableIssueRow({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: issue.id });
+  } = useSortable({ id: issue.id, disabled: !canManage });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -142,12 +145,12 @@ function SortableIssueRow({
             </Link>
           </div>
           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-            <Button variant="ghost" size="icon" onClick={() => onEdit(issue)} className="h-8 w-8 text-gray-300 hover:text-gray-100">
+            {canWrite && (<Button variant="ghost" size="icon" onClick={() => onEdit(issue)} className="h-8 w-8 text-gray-300 hover:text-gray-100">
               <Edit className="h-3.5 w-3.5" />
-            </Button>
-            <Button variant="ghost" size="icon" onClick={() => onDelete(issue)} className="h-8 w-8 text-red-400 hover:text-red-300">
+            </Button>)}
+            {canManage && (<Button variant="ghost" size="icon" onClick={() => onDelete(issue)} className="h-8 w-8 text-red-400 hover:text-red-300">
               <Trash2 className="h-3.5 w-3.5" />
-            </Button>
+            </Button>)}
           </div>
         </div>
       </td>
@@ -266,6 +269,7 @@ function SortableIssueRow({
 }
 
 export function MyIssuesClient({
+  defaultProjectId,
   issues: initialIssues,
   statuses,
   users,
@@ -273,6 +277,7 @@ export function MyIssuesClient({
   milestones,
   workspaceId,
 }: MyIssuesClientProps) {
+  const { canWrite } = usePermissions();
   const router = useRouter();
   const [issues, setIssues] = useState<Issue[]>(initialIssues);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -448,10 +453,10 @@ export function MyIssuesClient({
             {issues.length} issue{issues.length !== 1 ? "s" : ""}
           </p>
         </div>
-        <Button onClick={() => setIsCreateModalOpen(true)} className="bg-accent text-gray-900 hover:bg-accent/90 font-semibold">
+        {canWrite && (<Button onClick={() => setIsCreateModalOpen(true)} className="bg-accent text-gray-900 hover:bg-accent/90 font-semibold">
           <Plus className="mr-2 h-4 w-4" />
           New Issue
-        </Button>
+        </Button>)}
       </div>
 
       {/* Filters and Grouping Controls */}
@@ -511,14 +516,14 @@ export function MyIssuesClient({
       {issues.length === 0 ? (
         <div className="rounded-lg border border-brand/40 bg-gradient-to-br from-brand/5 to-transparent p-12 text-center">
           <p className="text-gray-300">No issues yet</p>
-          <Button
+          {canWrite && (<Button
             onClick={() => setIsCreateModalOpen(true)}
             variant="outline"
             className="mt-4 border-brand/40 text-gray-200 hover:bg-brand/20 hover:border-brand/60"
           >
             <Plus className="mr-2 h-4 w-4" />
             Create First Issue
-          </Button>
+          </Button>)}
         </div>
       ) : groupBy === "none" ? (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -706,6 +711,7 @@ export function MyIssuesClient({
         open={isCreateModalOpen}
         onOpenChange={setIsCreateModalOpen}
         workspaceId={workspaceId}
+        defaultProjectId={defaultProjectId}
         onIssueCreated={handleIssueCreated}
       />
 

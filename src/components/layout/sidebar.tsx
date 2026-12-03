@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, FolderKanban, Folder, Building2, Clock, Wrench } from "lucide-react";
+import { Home, FolderKanban, Folder, Building2, Clock, Wrench, KeyRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navigation = [
@@ -12,6 +12,7 @@ const navigation = [
   { name: "Maintenance", href: "/maintenance", icon: Wrench },
   { name: "Time Tracking", href: "/time-tracking", icon: Clock },
   { name: "Workspaces", href: "/workspaces", icon: Building2 },
+  { name: "API Keys", href: "/settings", icon: KeyRound },
 ];
 
 export function Sidebar() {

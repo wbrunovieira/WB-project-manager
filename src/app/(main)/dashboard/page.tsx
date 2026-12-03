@@ -1,3 +1,4 @@
+import { issueScopeWhereFor } from "@/lib/access";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
@@ -20,16 +21,10 @@ export default async function DashboardPage() {
     },
   });
 
-  const workspaceIds = workspaceMemberships.map((wm) => wm.workspaceId);
-
-  // Get all issues from user's workspaces
+  // Issues que o usuário alcança
   const issues = await prisma.issue.findMany({
     where: {
-      project: {
-        workspaceId: {
-          in: workspaceIds,
-        },
-      },
+      AND: [await issueScopeWhereFor(session.user.id as string), { projectId: { not: null } }],
     },
     include: {
       status: true,
@@ -38,7 +33,7 @@ export default async function DashboardPage() {
           workspace: true,
         },
       },
-      assignee: true,
+      assignee: { select: { id: true, name: true, email: true, avatar: true } },
       labels: {
         include: {
           label: true,

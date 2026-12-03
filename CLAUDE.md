@@ -99,6 +99,17 @@ pnpm db:seed
 - API Key validated using SHA-256 hash comparison against `API_KEY` env var
 - CORS configured in `withCors` helper for external app integration
 
+### Acesso por projeto (colaboradores)
+
+A regra mora em `src/lib/access.ts` (tabela no topo do arquivo) — não filtre por
+`workspaceMember` à mão numa rota ou página de issues/projetos. Membro de
+workspace tem acesso amplo; `ProjectMember` alcança só o projeto e, no papel
+MEMBER, só as issues que criou ou em que é assignee. Acesso é concedido na tela
+do projeto (OWNER/ADMIN do workspace); cada usuário cria a própria API key em
+`/settings`. A API key de ambiente não concede acesso. A UI esconde ações via
+`usePermissions()`; quem garante é a API. Nunca use `assignee: true` /
+`creator: true` num include: devolve o hash da senha.
+
 ### Application Structure
 
 **Route Groups:**

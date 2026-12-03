@@ -24,7 +24,7 @@ function makeProject(id: string, name: string, sortOrder: number) {
 function makeWorkspaces(
   projects: ReturnType<typeof makeProject>[]
 ): Workspaces {
-  return [{ id: "ws-1", name: "WB Digital", icon: null, projects }];
+  return [{ id: "ws-1", name: "WB Digital", icon: null, canManage: true, projects }];
 }
 
 describe("ProjectsListClient", () => {

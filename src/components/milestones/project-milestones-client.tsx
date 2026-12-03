@@ -5,6 +5,7 @@ import { Plus, Edit, Trash2, CalendarDays, CheckCircle2, Target, GripVertical } 
 import { Button } from "@/components/ui/button";
 import { DateDisplay } from "@/components/ui/date-display";
 import { CreateMilestoneModal } from "./create-milestone-modal";
+import { usePermissions } from "@/contexts/permissions-context";
 import { EditMilestoneModal } from "./edit-milestone-modal";
 import { DeleteMilestoneDialog } from "./delete-milestone-dialog";
 import {
@@ -68,6 +69,7 @@ function SortableMilestoneCard({
   onDelete,
   onClick,
 }: SortableMilestoneCardProps) {
+  const { canManage } = usePermissions();
   const {
     attributes,
     listeners,
@@ -75,7 +77,7 @@ function SortableMilestoneCard({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: milestone.id });
+  } = useSortable({ id: milestone.id, disabled: !canManage });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -117,6 +119,7 @@ function SortableMilestoneCard({
       <div className="mb-4">
         <div className="flex items-start justify-between">
           <div className="flex items-start gap-2 flex-1 pr-16">
+            {canManage && (
             <div
               {...attributes}
               {...listeners}
@@ -125,6 +128,7 @@ function SortableMilestoneCard({
             >
               <GripVertical className="h-4 w-4 text-gray-400 hover:text-accent" />
             </div>
+            )}
             <div className="flex-1">
               <h3 className="font-semibold text-gray-100">
                 {milestone.name}
@@ -137,6 +141,7 @@ function SortableMilestoneCard({
             </div>
           </div>
 
+          {canManage && (
           <div className="absolute right-2 top-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
             <Button
               variant="ghost"
@@ -161,6 +166,7 @@ function SortableMilestoneCard({
               <Trash2 className="h-4 w-4" />
             </Button>
           </div>
+          )}
         </div>
       </div>
 
@@ -227,6 +233,7 @@ export function ProjectMilestonesClient({
   selectedMilestoneId: externalSelectedMilestoneId,
   onMilestoneSelect,
 }: ProjectMilestonesClientProps) {
+  const { canManage } = usePermissions();
   const [milestones, setMilestones] = useState<Milestone[]>(initialMilestones);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingMilestone, setEditingMilestone] = useState<Milestone | null>(null);
@@ -325,10 +332,10 @@ export function ProjectMilestonesClient({
                 Show All
               </Button>
             )}
-            <Button onClick={() => setIsCreateModalOpen(true)} size="sm" className="bg-accent text-gray-900 hover:bg-accent/90">
+            {canManage && (<Button onClick={() => setIsCreateModalOpen(true)} size="sm" className="bg-accent text-gray-900 hover:bg-accent/90">
               <Plus className="mr-2 h-4 w-4" />
               New Milestone
-            </Button>
+            </Button>)}
           </div>
         </div>
       </div>
@@ -337,14 +344,14 @@ export function ProjectMilestonesClient({
         <div className="rounded-lg border border-brand/20 bg-gradient-to-r from-brand/5 to-transparent p-12 text-center">
           <Target className="mx-auto h-12 w-12 text-gray-400" />
           <p className="mt-4 text-gray-300">No milestones yet</p>
-          <Button
+          {canManage && (<Button
             onClick={() => setIsCreateModalOpen(true)}
             variant="outline"
             className="mt-4 border-brand/40 bg-brand/5 text-gray-100 hover:bg-brand/10 hover:border-brand/60"
           >
             <Plus className="mr-2 h-4 w-4" />
             Create First Milestone
-          </Button>
+          </Button>)}
         </div>
       ) : (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
