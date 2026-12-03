@@ -1,4 +1,4 @@
-import { describe, test, expect, inject } from 'vitest'
+import { describe, test, expect, inject, beforeAll } from 'vitest'
 
 /**
  * E2E: fluxo completo de um agente externo operando a API via API key,
@@ -248,5 +248,129 @@ describe('proteção de rotas sem sessão (e2e)', () => {
   test('/api/health continua pública — é o health check do deploy', async () => {
     const res = await fetch(`${e2e.baseUrl}/api/health`)
     expect(res.status).toBe(200)
+  })
+})
+
+/**
+ * Colaborador restrito, contra o Prisma real: os mocks não pegam um `where`
+ * inválido, e foi assim que GET /api/projects quebrado passou.
+ */
+describe('colaborador com acesso só a um projeto (e2e)', () => {
+  let ownKey: string
+  let devKey: string
+  let ownerIssueId: string
+  let devIssueId: string
+
+  const post = (path: string, body: unknown, key: string) =>
+    api(path, { method: 'POST', body: JSON.stringify(body) }, key)
+
+  beforeAll(async () => {
+    const { PrismaClient } = await import('../../src/generated/prisma')
+    const { generateApiKey, hashApiKey } = await import('../../src/lib/api-key')
+    const prisma = new PrismaClient({ datasources: { db: { url: e2e.databaseUrl } } })
+    try {
+      ownKey = generateApiKey()
+      await prisma.apiKey.create({
+        data: { name: 'dono', hash: hashApiKey(ownKey), userId: e2e.userId },
+      })
+
+      const added = await post(
+        `/api/projects/${e2e.projectId}/members`,
+        { email: 'dev@wb.test', name: 'Dev', password: 'senha-temporaria' },
+        ownKey
+      )
+      expect(added.status).toBe(201)
+      const member = (await added.json()) as { user: { id: string } }
+
+      devKey = generateApiKey()
+      await prisma.apiKey.create({
+        data: { name: 'dev', hash: hashApiKey(devKey), userId: member.user.id },
+      })
+
+      // Um segundo projeto, que o dev não pode enxergar
+      await prisma.project.create({ data: { name: 'Secreto', workspaceId: e2e.workspaceId } })
+    } finally {
+      await prisma.$disconnect()
+    }
+
+    const created = await post(
+      '/api/issues',
+      { title: 'do dono', workspaceId: e2e.workspaceId, projectId: e2e.projectId, statusId: e2e.statusTodoId },
+      ownKey
+    )
+    ownerIssueId = ((await created.json()) as { id: string }).id
+  })
+
+  test('a chave de ambiente não concede acesso', async () => {
+    const res = await post(`/api/projects/${e2e.projectId}/members`, { email: 'x@wb.test' }, e2e.apiKey)
+    expect(res.status).toBe(403)
+  })
+
+  test('uma chave não cria outra chave', async () => {
+    expect((await post('/api/api-keys', { name: 'x' }, devKey)).status).toBe(403)
+  })
+
+  test('vê só o projeto concedido, e nenhum workspace', async () => {
+    const projects = (await (await api('/api/projects', {}, devKey)).json()) as Array<{ id: string }>
+    expect(projects.map((p) => p.id)).toEqual([e2e.projectId])
+    expect(await (await api('/api/workspaces', {}, devKey)).json()).toEqual([])
+  })
+
+  test('lê os status do projeto e cria a própria issue', async () => {
+    const statuses = await api(`/api/statuses?projectId=${e2e.projectId}`, {}, devKey)
+    expect(statuses.status).toBe(200)
+
+    const res = await post(
+      '/api/issues',
+      { title: 'do dev', workspaceId: e2e.workspaceId, projectId: e2e.projectId, statusId: e2e.statusTodoId },
+      devKey
+    )
+    expect(res.status).toBe(201)
+    devIssueId = ((await res.json()) as { id: string }).id
+  })
+
+  test('não cria issue fora de um projeto concedido', async () => {
+    const res = await post(
+      '/api/issues',
+      { title: 'solta', workspaceId: e2e.workspaceId, statusId: e2e.statusTodoId },
+      devKey
+    )
+    expect(res.status).toBe(403)
+  })
+
+  test('lista só as próprias issues, em /issues e no detalhe do projeto', async () => {
+    const issues = (await (await api('/api/issues', {}, devKey)).json()) as Array<{ id: string }>
+    expect(issues.map((i) => i.id)).toEqual([devIssueId])
+
+    const project = (await (await api(`/api/projects/${e2e.projectId}`, {}, devKey)).json()) as {
+      issues: Array<{ id: string }>
+    }
+    expect(project.issues.map((i) => i.id)).toEqual([devIssueId])
+  })
+
+  test('não lê, altera, apaga nem cronometra a issue do dono', async () => {
+    const path = `/api/issues/${ownerIssueId}`
+    expect((await api(path, {}, devKey)).status).toBe(403)
+    expect((await api(path, { method: 'PATCH', body: '{"title":"x"}' }, devKey)).status).toBe(403)
+    expect((await api(path, { method: 'DELETE' }, devKey)).status).toBe(403)
+    expect((await post('/api/time-entries', { issueId: ownerIssueId }, devKey)).status).toBe(403)
+  })
+
+  test('trabalha na própria issue, mas não a apaga', async () => {
+    const path = `/api/issues/${devIssueId}`
+    const moved = await api(
+      path,
+      { method: 'PATCH', body: JSON.stringify({ statusId: e2e.statusDoneId }) },
+      devKey
+    )
+    expect(moved.status).toBe(200)
+    expect((await post('/api/time-entries', { issueId: devIssueId }, devKey)).status).toBe(200)
+    expect((await api('/api/time-tracking', {}, devKey)).status).toBe(200)
+    expect((await api(path, { method: 'DELETE' }, devKey)).status).toBe(403)
+  })
+
+  test('o dono continua vendo o trabalho do dev', async () => {
+    const issues = (await (await api('/api/issues', {}, ownKey)).json()) as Array<{ id: string }>
+    expect(issues.map((i) => i.id)).toEqual(expect.arrayContaining([ownerIssueId, devIssueId]))
   })
 })

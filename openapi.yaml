@@ -14,6 +14,12 @@ info:
       `API_KEY_USER_ID`.
     - **Cookie de sessão** do NextAuth (usado pelo próprio front-end).
 
+    ## Acesso por projeto
+    Quem é membro só de um projeto (não do workspace) alcança apenas esse projeto e,
+    no papel MEMBER, apenas as issues que criou ou em que é assignee. Use
+    `GET /api/projects` para achar o projeto e `GET /api/statuses?projectId=` para os
+    statusId.
+
     Endpoints públicos (sem auth): `GET /api/health`, `POST /api/auth/register`.
     Todas as respostas `401` incluem headers CORS — não parseie o corpo do 401,
     o contrato é o status code.
@@ -585,6 +591,104 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  # ------------------------------------------------------- Access (restrito)
+  /api/statuses:
+    get:
+      tags: [Projects]
+      summary: Listar os status disponíveis em um projeto
+      description: Fonte dos statusId para quem tem acesso só ao projeto.
+      parameters:
+        - { name: projectId, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Lista de status ordenada por position }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/projects/{id}/members:
+    get:
+      tags: [Projects]
+      summary: Listar membros diretos do projeto
+      description: Só OWNER/ADMIN do workspace; a API key de ambiente é recusada.
+      parameters: [{ $ref: "#/components/parameters/idPath" }]
+      responses:
+        "200": { description: Lista de membros }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Projects]
+      summary: Conceder acesso ao projeto
+      description: >
+        Se o e-mail ainda não tem conta, name e password são obrigatórios e a conta é criada.
+        MEMBER vê e escreve só as issues que criou ou em que é assignee; ADMIN vê e
+        gerencia todas as do projeto; GUEST só lê as próprias.
+      parameters: [{ $ref: "#/components/parameters/idPath" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+                role: { type: string, enum: [ADMIN, MEMBER, GUEST], default: MEMBER }
+                name: { type: string }
+                password: { type: string, minLength: 8 }
+      responses:
+        "201": { description: Acesso concedido }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/projects/{id}/members/{userId}:
+    delete:
+      tags: [Projects]
+      summary: Retirar o acesso ao projeto
+      parameters:
+        - { $ref: "#/components/parameters/idPath" }
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/api-keys:
+    get:
+      tags: [Auth]
+      summary: Listar as próprias API keys
+      description: Somente sessão de navegador (Bearer recebe 403).
+      responses:
+        "200": { description: Lista sem os valores das chaves }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Auth]
+      summary: Criar uma API key própria
+      description: Somente sessão. O valor (`key`) aparece só nesta resposta.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        "201": { description: Chave criada }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/api-keys/{id}:
+    delete:
+      tags: [Auth]
+      summary: Revogar uma API key própria
+      description: Somente sessão de navegador.
+      parameters: [{ $ref: "#/components/parameters/idPath" }]
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   # -------------------------------------------------------------- Workspaces
   /api/workspaces:
     get:

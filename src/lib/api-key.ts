@@ -56,6 +56,17 @@ export async function resolveApiKey(presented: string): Promise<ResolvedKey | nu
 }
 
 /**
+ * O request veio com a chave única de ambiente?
+ *
+ * Ela é compartilhada por vários agentes externos, então não pode conceder
+ * acesso a ninguém: quem a tem não é necessariamente o dono.
+ */
+export function usesLegacyEnvKey(authorization: string | null): boolean {
+  if (!authorization?.startsWith("Bearer ")) return false;
+  return resolveLegacyEnvKey(authorization.substring(7)) !== null;
+}
+
+/**
  * Ponte para a chave única de ambiente.
  *
  * Mantém a comparação em tempo constante do código original: aqui a

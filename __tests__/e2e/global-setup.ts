@@ -24,6 +24,7 @@ const API_KEY = 'e2e-test-key'
 export interface E2EContext {
   baseUrl: string
   apiKey: string
+  databaseUrl: string
   userId: string
   workspaceId: string
   projectId: string
@@ -100,6 +101,7 @@ export default async function setup(project: TestProject) {
       context = {
         baseUrl: BASE_URL,
         apiKey: API_KEY,
+        databaseUrl,
         userId: user.id,
         workspaceId: workspace.id,
         projectId: proj.id,
