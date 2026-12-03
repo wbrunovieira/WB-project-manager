@@ -74,7 +74,7 @@ describe('GET /api/time-tracking', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           userId: API_USER_ID,
-          issue: { milestoneId: 'm-1' },
+          issue: { AND: [{ id: { in: [] } }, { milestoneId: 'm-1' }] },
         }),
       })
     );

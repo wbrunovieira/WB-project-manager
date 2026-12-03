@@ -54,6 +54,10 @@ beforeEach(() => {
   process.env.API_KEY = API_KEY;
   process.env.API_KEY_USER_ID = API_USER_ID;
   mockAuth.mockResolvedValue(null);
+  vi.mocked(prisma.workspaceMember.findUnique).mockResolvedValue({
+    id: 'member-1',
+    role: 'MEMBER',
+  } as never);
 });
 
 describe('GET /api/milestones', () => {
@@ -72,17 +76,11 @@ describe('GET /api/milestones', () => {
     const response = await listMilestones(req);
 
     expect(response.status).toBe(200);
-    expect(prisma.project.findUnique).toHaveBeenCalledWith(
-      expect.objectContaining({
-        include: expect.objectContaining({
-          workspace: expect.objectContaining({
-            include: expect.objectContaining({
-              members: { where: { userId: API_USER_ID } },
-            }),
-          }),
-        }),
-      })
-    );
+    expect(prisma.workspaceMember.findUnique).toHaveBeenCalledWith({
+      where: {
+        userId_workspaceId: { userId: API_USER_ID, workspaceId: 'ws-1' },
+      },
+    });
   });
 
   test('sem credencial → 401', async () => {
@@ -327,6 +325,10 @@ describe('POST /api/milestones/reorder', () => {
     vi.mocked(prisma.workspaceMember.findUnique).mockResolvedValue({
       id: 'member-1',
     } as never);
+    vi.mocked(prisma.milestone.findMany).mockResolvedValue([
+      { id: 'milestone-1' },
+      { id: 'milestone-2' },
+    ] as never);
     vi.mocked(prisma.$transaction).mockResolvedValue([] as never);
   }
 

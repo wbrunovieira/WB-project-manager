@@ -433,6 +433,10 @@ describe('POST /api/projects/reorder', () => {
     vi.mocked(prisma.workspaceMember.findUnique).mockResolvedValue({
       id: 'member-1',
     } as never);
+    vi.mocked(prisma.project.findMany).mockResolvedValue([
+      { id: 'project-1' },
+      { id: 'project-2' },
+    ] as never);
     vi.mocked(prisma.$transaction).mockResolvedValue([] as never);
   }
 

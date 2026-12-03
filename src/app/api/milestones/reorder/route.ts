@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
+import { permissionsFor } from "@/lib/access";
 
 // POST /api/milestones/reorder - Reorder milestones
 export const POST = withAuth(async (req: NextRequest, userId: string) => {
@@ -32,22 +33,24 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
       return withCors(response);
     }
 
-    // Check if user has access to workspace
-    const workspaceMember = await prisma.workspaceMember.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId,
-          workspaceId: milestone.project.workspaceId,
-        },
-      },
-    });
+    // Check access
+    const permissions = await permissionsFor(
+      userId,
+      milestone.project.workspaceId,
+      milestone.projectId
+    );
 
-    if (!workspaceMember) {
-      const response = NextResponse.json(
-        { error: "Access denied" },
-        { status: 403 }
-      );
-      return withCors(response);
+    if (!permissions?.canManage) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
+    }
+
+    // A lista só pode conter milestones do projeto verificado acima
+    const inProject = await prisma.milestone.findMany({
+      where: { id: { in: sortedMilestoneIds }, projectId: milestone.projectId },
+      select: { id: true },
+    });
+    if (inProject.length !== new Set(sortedMilestoneIds).size) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
     }
 
     // Update all milestones with their new sortOrder in a transaction

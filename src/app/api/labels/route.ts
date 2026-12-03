@@ -33,7 +33,15 @@ export const GET = withAuth(async (req: NextRequest, userId: string) => {
       },
     });
 
-    if (!membership) {
+    // Colaborador de projeto lê as labels do workspace para classificar issues
+    const collaborator =
+      !membership &&
+      (await prisma.projectMember.findFirst({
+        where: { userId, project: { workspaceId } },
+        select: { id: true },
+      }));
+
+    if (!membership && !collaborator) {
       const response = NextResponse.json(
         { error: "Access denied to workspace" },
         { status: 403 }
@@ -84,7 +92,7 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
       },
     });
 
-    if (!membership) {
+    if (!membership || membership.role === "GUEST") {
       const response = NextResponse.json(
         { error: "Access denied to workspace" },
         { status: 403 }

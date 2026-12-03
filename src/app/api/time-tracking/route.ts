@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
+import { issueScopeWhereFor } from "@/lib/access";
 
 // GET /api/time-tracking - Get time entries with optional filters
 export const GET = withAuth(async (req: NextRequest, userId: string) => {
@@ -31,7 +32,7 @@ export const GET = withAuth(async (req: NextRequest, userId: string) => {
 
     const where: Record<string, unknown> = {
       userId,
-      ...(Object.keys(issueFilter).length > 0 ? { issue: issueFilter } : {}),
+      issue: { AND: [await issueScopeWhereFor(userId), issueFilter] },
     };
 
     // Fetch time entries with all related data

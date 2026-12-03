@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
+import { permissionsFor } from "@/lib/access";
 import { z } from "zod";
 
 const createFeatureSchema = z.object({
@@ -38,21 +39,8 @@ export const GET = withAuth(async (req: NextRequest, userId: string) => {
       return withCors(response);
     }
 
-    const membership = await prisma.workspaceMember.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId,
-          workspaceId: project.workspaceId,
-        },
-      },
-    });
-
-    if (!membership) {
-      const response = NextResponse.json(
-        { error: "Access denied to project" },
-        { status: 403 }
-      );
-      return withCors(response);
+    if (!(await permissionsFor(userId, project.workspaceId, projectId))) {
+      return withCors(NextResponse.json({ error: "Access denied to project" }, { status: 403 }));
     }
 
     const features = await prisma.feature.findMany({
@@ -102,21 +90,8 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
       return withCors(response);
     }
 
-    const membership = await prisma.workspaceMember.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId,
-          workspaceId: project.workspaceId,
-        },
-      },
-    });
-
-    if (!membership) {
-      const response = NextResponse.json(
-        { error: "Access denied to project" },
-        { status: 403 }
-      );
-      return withCors(response);
+    if (!(await permissionsFor(userId, project.workspaceId, projectId))?.canManage) {
+      return withCors(NextResponse.json({ error: "Access denied to project" }, { status: 403 }));
     }
 
     const feature = await prisma.feature.create({

@@ -37,12 +37,21 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
       },
     });
 
-    if (!workspaceMember) {
+    if (!workspaceMember || workspaceMember.role === "GUEST") {
       const response = NextResponse.json(
         { error: "Access denied" },
         { status: 403 }
       );
       return withCors(response);
+    }
+
+    // A lista só pode conter projetos do workspace verificado acima
+    const inWorkspace = await prisma.project.findMany({
+      where: { id: { in: sortedProjectIds }, workspaceId: project.workspaceId },
+      select: { id: true },
+    });
+    if (inWorkspace.length !== new Set(sortedProjectIds).size) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
     }
 
     await prisma.$transaction(

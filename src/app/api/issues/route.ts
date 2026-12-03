@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
-import { scopeWhereFor } from "@/lib/access";
+import { issueScopeWhereFor, permissionsFor } from "@/lib/access";
+import { invalidIssueRef } from "@/lib/issue-refs";
 import { z } from "zod";
 
 const createIssueSchema = z.object({
@@ -51,7 +52,7 @@ export const GET = withAuth(async (req: NextRequest, userId: string) => {
 
     // Escopo do usuário (workspaces + projetos concedidos um a um) — a regra
     // mora em @/lib/access, não copiada aqui.
-    const scope = await scopeWhereFor(userId);
+    const scope = await issueScopeWhereFor(userId);
 
     // Os parâmetros da consulta só RESTRINGEM. Antes eles eram atribuídos ao
     // mesmo objeto do filtro de acesso, e `where.workspaceId = workspaceId`
@@ -157,22 +158,21 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
 
     const { workspaceId, labelIds, reportedAt, ...data } = validated.data;
 
-    // Check if user has access to workspace
-    const workspaceMember = await prisma.workspaceMember.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId,
-          workspaceId,
-        },
-      },
-    });
+    // Acesso pelo workspace, ou pelo projeto em que a issue vai nascer
+    const permissions = await permissionsFor(userId, workspaceId, data.projectId);
 
-    if (!workspaceMember) {
-      const response = NextResponse.json(
-        { error: "Access denied to workspace" },
-        { status: 403 }
-      );
-      return withCors(response);
+    if (!permissions?.canWrite) {
+      return withCors(NextResponse.json({ error: "Access denied to workspace" }, { status: 403 }));
+    }
+
+    // Colaborador restrito só atribui a si mesmo (ou deixa sem responsável)
+    if (!permissions.seesAllIssues && data.assigneeId && data.assigneeId !== userId) {
+      return withCors(NextResponse.json({ error: "You can only assign issues to yourself" }, { status: 403 }));
+    }
+
+    const invalid = await invalidIssueRef(workspaceId, data.projectId, { ...data, labelIds });
+    if (invalid) {
+      return withCors(NextResponse.json({ error: invalid }, { status: 400 }));
     }
 
     // Get all issues for this workspace to find the highest identifier

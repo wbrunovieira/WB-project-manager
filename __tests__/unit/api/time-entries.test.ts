@@ -54,6 +54,11 @@ describe('POST /api/time-entries', () => {
     });
   }
 
+  beforeEach(() => {
+    vi.mocked(prisma.issue.findUnique).mockResolvedValue({ workspaceId: 'ws-1' } as never);
+    vi.mocked(prisma.workspaceMember.findUnique).mockResolvedValue({ role: 'MEMBER' } as never);
+  });
+
   function mockHappyPath() {
     vi.mocked(prisma.timeEntry.findFirst).mockResolvedValue(null as never);
     vi.mocked(prisma.timeEntry.create).mockResolvedValue({
@@ -131,7 +136,7 @@ describe('GET /api/time-entries', () => {
     expect(response.status).toBe(200);
     expect(prisma.timeEntry.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: API_USER_ID, endTime: null },
+        where: expect.objectContaining({ userId: API_USER_ID, endTime: null }),
       })
     );
   });
@@ -154,7 +159,7 @@ describe('GET /api/time-entries', () => {
     expect(response.status).toBe(200);
     expect(prisma.timeEntry.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: SESSION_USER_ID, endTime: null },
+        where: expect.objectContaining({ userId: SESSION_USER_ID, endTime: null }),
       })
     );
   });

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
+import { permissionsFor, isOwnIssue } from "@/lib/access";
 import { z } from "zod";
 
 const updateProjectSchema = z.object({
@@ -60,21 +61,14 @@ export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (
     }
 
     // Check if user has access
-    const membership = await prisma.workspaceMember.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId,
-          workspaceId: project.workspaceId,
-        },
-      },
-    });
+    const permissions = await permissionsFor(userId, project.workspaceId, project.id);
 
-    if (!membership) {
-      const response = NextResponse.json(
-        { error: "Access denied" },
-        { status: 403 }
-      );
-      return withCors(response);
+    if (!permissions) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
+    }
+
+    if (!permissions.seesAllIssues) {
+      project.issues = project.issues.filter((issue) => isOwnIssue(userId, issue));
     }
 
     const response = NextResponse.json(project);
@@ -121,22 +115,9 @@ export const PATCH = withAuth<{ params: Promise<{ id: string }> }>(async (
       return withCors(response);
     }
 
-    // Check if user has access
-    const membership = await prisma.workspaceMember.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId,
-          workspaceId: project.workspaceId,
-        },
-      },
-    });
-
-    if (!membership) {
-      const response = NextResponse.json(
-        { error: "Access denied" },
-        { status: 403 }
-      );
-      return withCors(response);
+    // Alterar o projeto é do workspace ou de quem administra o projeto
+    if (!(await permissionsFor(userId, project.workspaceId, project.id))?.canManage) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
     }
 
     const { startDate, targetDate, ...data } = validated.data;

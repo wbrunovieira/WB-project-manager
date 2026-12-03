@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
+import { issuePermissionsFor } from "@/lib/access";
 
 // POST /api/issues/reorder - Reorder issues
 export const POST = withAuth(async (req: NextRequest, userId: string) => {
@@ -30,22 +31,9 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
       return withCors(response);
     }
 
-    // Check if user has access to workspace
-    const workspaceMember = await prisma.workspaceMember.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId,
-          workspaceId: issue.workspaceId,
-        },
-      },
-    });
-
-    if (!workspaceMember) {
-      const response = NextResponse.json(
-        { error: "Access denied" },
-        { status: 403 }
-      );
-      return withCors(response);
+    // Reordenar reescreve a posição de várias issues: exige gerência
+    if (!(await issuePermissionsFor(userId, issue))?.canManage) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
     }
 
     // Verify the status type matches
@@ -55,6 +43,24 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
         { status: 400 }
       );
       return withCors(response);
+    }
+
+    // A permissão foi verificada para o escopo desta issue; a lista não pode
+    // trazer issues de fora dele
+    const member = await prisma.workspaceMember.findUnique({
+      where: { userId_workspaceId: { userId, workspaceId: issue.workspaceId } },
+      select: { id: true },
+    });
+    const inScope = await prisma.issue.findMany({
+      where: {
+        id: { in: sortedIssueIds },
+        workspaceId: issue.workspaceId,
+        ...(member ? {} : { projectId: issue.projectId }),
+      },
+      select: { id: true },
+    });
+    if (inScope.length !== new Set(sortedIssueIds).size) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
     }
 
     // Update sortOrder for all issues in the sorted list

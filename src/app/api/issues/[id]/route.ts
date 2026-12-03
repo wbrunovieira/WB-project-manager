@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
+import { issuePermissionsFor } from "@/lib/access";
+import { invalidIssueRef } from "@/lib/issue-refs";
 import { z } from "zod";
 import { calculateBusinessHours } from "@/lib/business-hours";
 
@@ -82,22 +84,9 @@ export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (
       return withCors(response);
     }
 
-    // Check if user has access to workspace
-    const workspaceMember = await prisma.workspaceMember.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId,
-          workspaceId: issue.workspaceId,
-        },
-      },
-    });
-
-    if (!workspaceMember) {
-      const response = NextResponse.json(
-        { error: "Access denied" },
-        { status: 403 }
-      );
-      return withCors(response);
+    // Check access
+    if (!(await issuePermissionsFor(userId, issue))) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
     }
 
     const response = NextResponse.json(issue);
@@ -149,22 +138,40 @@ export const PATCH = withAuth<{ params: Promise<{ id: string }> }>(async (
       return withCors(response);
     }
 
-    // Check if user has access to workspace
-    const workspaceMember = await prisma.workspaceMember.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId,
-          workspaceId: issue.workspaceId,
-        },
-      },
-    });
+    // Check access
+    const permissions = await issuePermissionsFor(userId, issue);
 
-    if (!workspaceMember) {
-      const response = NextResponse.json(
-        { error: "Access denied" },
-        { status: 403 }
-      );
-      return withCors(response);
+    if (!permissions?.canWrite) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
+    }
+
+    // Colaborador restrito não move a issue de projeto nem a entrega a terceiros
+    if (!permissions.seesAllIssues) {
+      const { projectId, assigneeId } = validated.data;
+
+      if (projectId !== undefined && projectId !== issue.projectId) {
+        return withCors(NextResponse.json({ error: "You cannot move issues between projects" }, { status: 403 }));
+      }
+
+      if (assigneeId && assigneeId !== userId && assigneeId !== issue.assigneeId) {
+        return withCors(NextResponse.json({ error: "You can only assign issues to yourself" }, { status: 403 }));
+      }
+    }
+
+    // Só valida o que está mudando: reenviar o valor atual não é referência nova
+    const changes = validated.data;
+    const targetProjectId =
+      changes.projectId !== undefined ? changes.projectId : issue.projectId;
+    const changed = <T,>(next: T, current: T) => (next === current ? undefined : next);
+    const invalid = await invalidIssueRef(issue.workspaceId, targetProjectId, {
+      statusId: changed(changes.statusId, issue.statusId),
+      projectId: changed(changes.projectId, issue.projectId),
+      milestoneId: changed(changes.milestoneId, issue.milestoneId),
+      featureId: changed(changes.featureId, issue.featureId),
+      labelIds: changes.labelIds,
+    });
+    if (invalid) {
+      return withCors(NextResponse.json({ error: invalid }, { status: 400 }));
     }
 
     const { labelIds, reportedAt, ...data } = validated.data;
@@ -299,22 +306,9 @@ export const DELETE = withAuth<{ params: Promise<{ id: string }> }>(async (
       return withCors(response);
     }
 
-    // Check if user has access to workspace
-    const workspaceMember = await prisma.workspaceMember.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId,
-          workspaceId: issue.workspaceId,
-        },
-      },
-    });
-
-    if (!workspaceMember) {
-      const response = NextResponse.json(
-        { error: "Access denied" },
-        { status: 403 }
-      );
-      return withCors(response);
+    // Check access
+    if (!(await issuePermissionsFor(userId, issue))?.canManage) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
     }
 
     await prisma.issue.delete({

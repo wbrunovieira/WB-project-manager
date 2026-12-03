@@ -270,7 +270,9 @@ describe('PATCH /api/issues/[id]', () => {
     vi.mocked(prisma.workspaceMember.findUnique).mockResolvedValue({
       id: 'member-1',
     } as never);
-    vi.mocked(prisma.status.findUnique).mockResolvedValue(newStatus as never);
+    vi.mocked(prisma.status.findUnique).mockResolvedValue(
+      (newStatus ? { workspaceId: 'ws-1', ...newStatus } : null) as never
+    );
     vi.mocked(prisma.issue.update).mockResolvedValue({
       ...issue,
       statusId: (newStatus as { id?: string } | null)?.id ?? issue.statusId,
@@ -479,6 +481,10 @@ describe('POST /api/issues/reorder', () => {
     vi.mocked(prisma.workspaceMember.findUnique).mockResolvedValue({
       id: 'member-1',
     } as never);
+    vi.mocked(prisma.issue.findMany).mockResolvedValue([
+      { id: 'issue-1' },
+      { id: 'issue-2' },
+    ] as never);
     vi.mocked(prisma.$transaction).mockResolvedValue([] as never);
   }
 

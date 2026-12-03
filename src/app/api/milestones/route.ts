@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
+import { projectPermissionsFor, isOwnIssue } from "@/lib/access";
 import { z } from "zod";
 
 const createMilestoneSchema = z.object({
@@ -26,25 +27,10 @@ export const GET = withAuth(async (req: NextRequest, userId: string) => {
     }
 
     // Check if user has access to the project
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
-      include: {
-        workspace: {
-          include: {
-            members: {
-              where: { userId },
-            },
-          },
-        },
-      },
-    });
+    const permissions = await projectPermissionsFor(userId, projectId);
 
-    if (!project || project.workspace.members.length === 0) {
-      const response = NextResponse.json(
-        { error: "Access denied" },
-        { status: 403 }
-      );
-      return withCors(response);
+    if (!permissions) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
     }
 
     const milestones = await prisma.milestone.findMany({
@@ -67,7 +53,15 @@ export const GET = withAuth(async (req: NextRequest, userId: string) => {
       },
     });
 
-    const response = NextResponse.json(milestones);
+    // Colaborador restrito vê as milestones, mas só as próprias issues nelas
+    const visible = permissions.seesAllIssues
+      ? milestones
+      : milestones.map((milestone) => {
+          const issues = milestone.issues.filter((issue) => isOwnIssue(userId, issue));
+          return { ...milestone, issues, _count: { issues: issues.length } };
+        });
+
+    const response = NextResponse.json(visible);
     return withCors(response);
   } catch (error) {
     console.error("Error fetching milestones:", error);
@@ -96,25 +90,10 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
     const { projectId, startDate, targetDate, ...data } = validated.data;
 
     // Check if user has access to the project
-    const project = await prisma.project.findUnique({
-      where: { id: projectId },
-      include: {
-        workspace: {
-          include: {
-            members: {
-              where: { userId },
-            },
-          },
-        },
-      },
-    });
+    const permissions = await projectPermissionsFor(userId, projectId);
 
-    if (!project || project.workspace.members.length === 0) {
-      const response = NextResponse.json(
-        { error: "Access denied" },
-        { status: 403 }
-      );
-      return withCors(response);
+    if (!permissions?.canManage) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
     }
 
     const milestone = await prisma.milestone.create({

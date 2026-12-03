@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
+import { permissionsFor } from "@/lib/access";
+import { invalidIssueRef } from "@/lib/issue-refs";
 import { z } from "zod";
 
 const bulkIssueSchema = z.object({
@@ -54,22 +56,23 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
 
     const { workspaceId, issues } = validated.data;
 
-    // Check if user has access to workspace
-    const workspaceMember = await prisma.workspaceMember.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId,
-          workspaceId,
-        },
-      },
-    });
+    // Cada issue precisa ser permitida: o colaborador restrito não tem o
+    // workspace, só os projetos dele
+    for (const item of issues) {
+      const permissions = await permissionsFor(userId, workspaceId, item.projectId);
 
-    if (!workspaceMember) {
-      const response = NextResponse.json(
-        { error: "Access denied to workspace" },
-        { status: 403 }
-      );
-      return withCors(response);
+      if (!permissions?.canWrite) {
+        return withCors(NextResponse.json({ error: "Access denied to workspace" }, { status: 403 }));
+      }
+
+      if (!permissions.seesAllIssues && item.assigneeId && item.assigneeId !== userId) {
+        return withCors(NextResponse.json({ error: "You can only assign issues to yourself" }, { status: 403 }));
+      }
+
+      const invalid = await invalidIssueRef(workspaceId, item.projectId, item);
+      if (invalid) {
+        return withCors(NextResponse.json({ error: invalid }, { status: 400 }));
+      }
     }
 
     // Get all existing issues to determine next identifier

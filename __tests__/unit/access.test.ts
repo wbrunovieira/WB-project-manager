@@ -1,11 +1,17 @@
 import { describe, test, expect, beforeEach, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { scopeWhere, canAccessProject, scopeWhereFor } from "@/lib/access";
+import {
+  issuePermissionsFor,
+  issueScopeWhere,
+  permissionsFor,
+  projectPermissionsFor,
+  projectScopeWhere,
+  scopeFor,
+} from "@/lib/access";
 
 /**
- * A regra de acesso (#3106). Estes testes existem porque a regra antes estava
- * copiada em 34 trechos de 13 arquivos: centralizá-la só vale se o contrato
- * dela estiver fixado.
+ * A regra de acesso (#3106, #3107, #3108). A tabela em src/lib/access.ts é o
+ * contrato; estes testes a fixam.
  */
 beforeEach(() => {
   vi.mocked(prisma.workspaceMember.findMany).mockResolvedValue([] as never);
@@ -15,68 +21,122 @@ beforeEach(() => {
   vi.mocked(prisma.project.findUnique).mockResolvedValue(null as never);
 });
 
-describe("scopeWhere", () => {
-  test("membro de workspace alcança tudo daquele workspace", () => {
-    expect(scopeWhere({ workspaceIds: ["ws1"], projectIds: [] })).toEqual({
-      OR: [{ workspaceId: { in: ["ws1"] } }],
+const asWorkspace = (role: string) =>
+  vi.mocked(prisma.workspaceMember.findUnique).mockResolvedValue({ role } as never);
+const asProject = (role: string) =>
+  vi.mocked(prisma.projectMember.findUnique).mockResolvedValue({ role } as never);
+
+describe("permissionsFor", () => {
+  test.each(["OWNER", "ADMIN", "MEMBER"])("workspace %s tem acesso total", async (role) => {
+    asWorkspace(role);
+    expect(await permissionsFor("u", "ws", "p")).toEqual({
+      seesAllIssues: true,
+      canWrite: true,
+      canManage: true,
+      isWorkspaceMember: true,
     });
   });
 
-  test("colaborador de projeto alcança só aquele projeto", () => {
-    expect(scopeWhere({ workspaceIds: [], projectIds: ["p1"] })).toEqual({
-      OR: [{ projectId: { in: ["p1"] } }],
+  test("workspace GUEST só lê", async () => {
+    asWorkspace("GUEST");
+    expect(await permissionsFor("u", "ws")).toMatchObject({
+      seesAllIssues: true,
+      canWrite: false,
+      canManage: false,
     });
   });
 
-  test("os dois caminhos somam — o acesso por projeto não tira o do workspace", () => {
-    expect(scopeWhere({ workspaceIds: ["ws1"], projectIds: ["p9"] })).toEqual({
-      OR: [{ workspaceId: { in: ["ws1"] } }, { projectId: { in: ["p9"] } }],
+  test("projeto MEMBER escreve, mas só vê as próprias e não gerencia", async () => {
+    asProject("MEMBER");
+    expect(await permissionsFor("u", "ws", "p")).toEqual({
+      seesAllIssues: false,
+      canWrite: true,
+      canManage: false,
+      isWorkspaceMember: false,
     });
   });
 
-  // O erro clássico: `{ in: [] }` em alguns ORMs não filtra nada e devolve tudo.
-  test("sem acesso nenhum → cláusula que não casa com nada (fail closed)", () => {
-    expect(scopeWhere({ workspaceIds: [], projectIds: [] })).toEqual({ id: { in: [] } });
+  test("projeto ADMIN vê tudo do projeto e gerencia", async () => {
+    asProject("ADMIN");
+    expect(await permissionsFor("u", "ws", "p")).toMatchObject({
+      seesAllIssues: true,
+      canManage: true,
+      isWorkspaceMember: false,
+    });
+  });
+
+  test("projeto GUEST não escreve", async () => {
+    asProject("GUEST");
+    expect(await permissionsFor("u", "ws", "p")).toMatchObject({ canWrite: false });
+  });
+
+  test("vínculo de projeto não vale para recurso sem projeto", async () => {
+    asProject("ADMIN");
+    expect(await permissionsFor("u", "ws", null)).toBeNull();
+  });
+
+  test("sem vínculo nenhum → null", async () => {
+    expect(await permissionsFor("u", "ws", "p")).toBeNull();
+  });
+
+  test("projeto inexistente → null", async () => {
+    expect(await projectPermissionsFor("u", "nao-existe")).toBeNull();
   });
 });
 
-describe("scopeWhereFor", () => {
-  test("usuário sem vínculo nenhum não enxerga nada", async () => {
-    expect(await scopeWhereFor("u-sem-nada")).toEqual({ id: { in: [] } });
+describe("issuePermissionsFor", () => {
+  const issue = { workspaceId: "ws", projectId: "p", assigneeId: "outro", creatorId: "outro" };
+
+  test("colaborador não vê issue alheia", async () => {
+    asProject("MEMBER");
+    expect(await issuePermissionsFor("dev", issue)).toBeNull();
   });
 
-  test("colaborador só de projeto não recebe cláusula de workspace", async () => {
+  test.each(["assigneeId", "creatorId"])("colaborador vê a issue em que é %s", async (field) => {
+    asProject("MEMBER");
+    expect(await issuePermissionsFor("dev", { ...issue, [field]: "dev" })).not.toBeNull();
+  });
+});
+
+describe("cláusulas de escopo", () => {
+  const nothing = { id: { in: [] } };
+
+  test("sem acesso nenhum → cláusula que não casa com nada (fail closed)", async () => {
+    const scope = await scopeFor("u");
+    expect(issueScopeWhere("u", scope)).toEqual(nothing);
+    expect(projectScopeWhere(scope)).toEqual(nothing);
+  });
+
+  test("colaborador: issues só as próprias, e só nos projetos dele", async () => {
     vi.mocked(prisma.projectMember.findMany).mockResolvedValue([
-      { projectId: "tatame" },
+      { projectId: "tatame", role: "MEMBER" },
     ] as never);
 
-    expect(await scopeWhereFor("u-dev")).toEqual({ OR: [{ projectId: { in: ["tatame"] } }] });
-  });
-});
-
-describe("canAccessProject", () => {
-  test("membro direto do projeto entra", async () => {
-    vi.mocked(prisma.projectMember.findUnique).mockResolvedValue({ id: "pm1" } as never);
-
-    expect(await canAccessProject("u-dev", "tatame")).toBe(true);
-    // Nem precisa olhar o workspace.
-    expect(prisma.project.findUnique).not.toHaveBeenCalled();
+    expect(issueScopeWhere("dev", await scopeFor("dev"))).toEqual({
+      OR: [
+        {
+          projectId: { in: ["tatame"] },
+          OR: [{ assigneeId: "dev" }, { creatorId: "dev" }],
+        },
+      ],
+    });
   });
 
-  test("membro do workspace entra mesmo sem vínculo direto", async () => {
-    vi.mocked(prisma.project.findUnique).mockResolvedValue({ workspaceId: "ws1" } as never);
-    vi.mocked(prisma.workspaceMember.findUnique).mockResolvedValue({ id: "wm1" } as never);
+  // Project não tem projectId: filtrar por ele estoura no Prisma real.
+  test("projetos concedidos são filtrados pelo id", async () => {
+    vi.mocked(prisma.projectMember.findMany).mockResolvedValue([
+      { projectId: "tatame", role: "MEMBER" },
+    ] as never);
 
-    expect(await canAccessProject("u-dono", "tatame")).toBe(true);
+    expect(projectScopeWhere(await scopeFor("dev"))).toEqual({
+      OR: [{ id: { in: ["tatame"] } }],
+    });
   });
 
-  test("sem nenhum dos dois vínculos → não entra", async () => {
-    vi.mocked(prisma.project.findUnique).mockResolvedValue({ workspaceId: "ws1" } as never);
-
-    expect(await canAccessProject("u-estranho", "tatame")).toBe(false);
-  });
-
-  test("projeto inexistente → não entra (não estoura)", async () => {
-    expect(await canAccessProject("u", "nao-existe")).toBe(false);
+  test("os caminhos somam", () => {
+    const scope = { workspaceIds: ["ws"], managedProjectIds: ["m"], ownOnlyProjectIds: [] };
+    expect(issueScopeWhere("u", scope)).toEqual({
+      OR: [{ workspaceId: { in: ["ws"] } }, { projectId: { in: ["m"] } }],
+    });
   });
 });

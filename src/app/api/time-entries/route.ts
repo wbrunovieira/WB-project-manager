@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
+import { issuePermissionsFor, issueScopeWhereFor } from "@/lib/access";
 
 // POST /api/time-entries - Start a new time entry
 export const POST = withAuth(async (req: NextRequest, userId: string) => {
@@ -14,6 +15,20 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
         { status: 400 }
       );
       return withCors(response);
+    }
+
+    // Registrar tempo é escrever na issue — e a resposta devolve os dados dela
+    const issue = await prisma.issue.findUnique({
+      where: { id: issueId },
+      select: { workspaceId: true, projectId: true, assigneeId: true, creatorId: true },
+    });
+
+    if (!issue) {
+      return withCors(NextResponse.json({ error: "Issue not found" }, { status: 404 }));
+    }
+
+    if (!(await issuePermissionsFor(userId, issue))?.canWrite) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
     }
 
     // Check if there's already an active time entry for this specific issue
@@ -71,6 +86,8 @@ export const GET = withAuth(async (req: NextRequest, userId: string) => {
       where: {
         userId,
         endTime: null,
+        // Quem perdeu o acesso à issue não continua lendo os dados dela
+        issue: await issueScopeWhereFor(userId),
       },
       include: {
         issue: {

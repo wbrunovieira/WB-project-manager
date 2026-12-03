@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
+import { issuePermissionsFor } from "@/lib/access";
 
 // GET /api/issues/[id]/time - Get total time tracked for an issue
 export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (
@@ -13,7 +14,7 @@ export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (
 
     const issue = await prisma.issue.findUnique({
       where: { id },
-      select: { workspaceId: true },
+      select: { workspaceId: true, projectId: true, assigneeId: true, creatorId: true },
     });
 
     if (!issue) {
@@ -24,21 +25,8 @@ export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (
       return withCors(response);
     }
 
-    const workspaceMember = await prisma.workspaceMember.findUnique({
-      where: {
-        userId_workspaceId: {
-          userId,
-          workspaceId: issue.workspaceId,
-        },
-      },
-    });
-
-    if (!workspaceMember) {
-      const response = NextResponse.json(
-        { error: "Access denied" },
-        { status: 403 }
-      );
-      return withCors(response);
+    if (!(await issuePermissionsFor(userId, issue))) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
     }
 
     // Get all time entries for this issue

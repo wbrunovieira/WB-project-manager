@@ -10,6 +10,7 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     project: {
       findUnique: vi.fn(),
+      findMany: vi.fn(),
       update: vi.fn(),
     },
     workspaceMember: {
@@ -27,6 +28,7 @@ const mockAuth = auth as unknown as ReturnType<typeof vi.fn>;
 const mockPrisma = prisma as unknown as {
   project: {
     findUnique: ReturnType<typeof vi.fn>;
+    findMany: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
   };
   workspaceMember: {
@@ -153,6 +155,11 @@ describe("POST /api/projects/reorder", () => {
       workspaceId: "ws-1",
       role: "MEMBER",
     });
+    mockPrisma.project.findMany.mockResolvedValue([
+      { id: "proj-1" },
+      { id: "proj-2" },
+      { id: "proj-3" },
+    ]);
     mockPrisma.$transaction.mockResolvedValue([]);
 
     const sortedIds = ["proj-3", "proj-1", "proj-2"];

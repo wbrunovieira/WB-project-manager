@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
+import { permissionsFor, isOwnIssue } from "@/lib/access";
 import { z } from "zod";
 
 const updateMilestoneSchema = z.object({
@@ -22,21 +23,11 @@ export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (
     const milestone = await prisma.milestone.findUnique({
       where: { id },
       include: {
-        project: {
-          include: {
-            workspace: {
-              include: {
-                members: {
-                  where: { userId },
-                },
-              },
-            },
-          },
-        },
+        project: { select: { id: true, workspaceId: true } },
         issues: {
           include: {
             status: true,
-            assignee: true,
+            assignee: { select: { id: true, name: true, email: true, avatar: true } },
           },
         },
         _count: {
@@ -55,12 +46,19 @@ export const GET = withAuth<{ params: Promise<{ id: string }> }>(async (
       return withCors(response);
     }
 
-    if (milestone.project.workspace.members.length === 0) {
-      const response = NextResponse.json(
-        { error: "Access denied" },
-        { status: 403 }
-      );
-      return withCors(response);
+    const permissions = await permissionsFor(
+      userId,
+      milestone.project.workspaceId,
+      milestone.project.id
+    );
+
+    if (!permissions) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
+    }
+
+    if (!permissions.seesAllIssues) {
+      milestone.issues = milestone.issues.filter((issue) => isOwnIssue(userId, issue));
+      milestone._count = { issues: milestone.issues.length };
     }
 
     const response = NextResponse.json(milestone);
@@ -98,17 +96,7 @@ export const PATCH = withAuth<{ params: Promise<{ id: string }> }>(async (
     const milestone = await prisma.milestone.findUnique({
       where: { id },
       include: {
-        project: {
-          include: {
-            workspace: {
-              include: {
-                members: {
-                  where: { userId },
-                },
-              },
-            },
-          },
-        },
+        project: { select: { id: true, workspaceId: true } },
       },
     });
 
@@ -120,12 +108,14 @@ export const PATCH = withAuth<{ params: Promise<{ id: string }> }>(async (
       return withCors(response);
     }
 
-    if (milestone.project.workspace.members.length === 0) {
-      const response = NextResponse.json(
-        { error: "Access denied" },
-        { status: 403 }
-      );
-      return withCors(response);
+    const permissions = await permissionsFor(
+      userId,
+      milestone.project.workspaceId,
+      milestone.project.id
+    );
+
+    if (!permissions?.canManage) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
     }
 
     const { startDate, targetDate, ...data } = validated.data;
@@ -168,17 +158,7 @@ export const DELETE = withAuth<{ params: Promise<{ id: string }> }>(async (
     const milestone = await prisma.milestone.findUnique({
       where: { id },
       include: {
-        project: {
-          include: {
-            workspace: {
-              include: {
-                members: {
-                  where: { userId },
-                },
-              },
-            },
-          },
-        },
+        project: { select: { id: true, workspaceId: true } },
       },
     });
 
@@ -190,12 +170,14 @@ export const DELETE = withAuth<{ params: Promise<{ id: string }> }>(async (
       return withCors(response);
     }
 
-    if (milestone.project.workspace.members.length === 0) {
-      const response = NextResponse.json(
-        { error: "Access denied" },
-        { status: 403 }
-      );
-      return withCors(response);
+    const permissions = await permissionsFor(
+      userId,
+      milestone.project.workspaceId,
+      milestone.project.id
+    );
+
+    if (!permissions?.canManage) {
+      return withCors(NextResponse.json({ error: "Access denied" }, { status: 403 }));
     }
 
     await prisma.milestone.delete({

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
-import { scopeWhereFor } from "@/lib/access";
+import { projectScopeWhere, issueScopeWhere, scopeFor } from "@/lib/access";
 import { z } from "zod";
 
 const createProjectSchema = z.object({
@@ -22,7 +22,8 @@ export const GET = withAuth(async (req: NextRequest, userId: string) => {
     const status = searchParams.get("status");
 
     // Escopo do usuário (workspaces + projetos concedidos um a um).
-    const scope = await scopeWhereFor(userId);
+    const access = await scopeFor(userId);
+    const scope = projectScopeWhere(access);
 
     // Os parâmetros da consulta só RESTRINGEM. Antes dividiam o objeto com o
     // filtro de acesso, e `where.workspaceId = workspaceId` o sobrescrevia:
@@ -50,9 +51,10 @@ export const GET = withAuth(async (req: NextRequest, userId: string) => {
             slug: true,
           },
         },
+        // A contagem respeita o que o usuário enxerga
         _count: {
           select: {
-            issues: true,
+            issues: { where: issueScopeWhere(userId, access) },
           },
         },
       },
@@ -99,7 +101,7 @@ export const POST = withAuth(async (req: NextRequest, userId: string) => {
       },
     });
 
-    if (!membership) {
+    if (!membership || membership.role === "GUEST") {
       const response = NextResponse.json(
         { error: "Access denied to workspace" },
         { status: 403 }
