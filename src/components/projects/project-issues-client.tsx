@@ -2,7 +2,7 @@
 
 import { usePermissions } from "@/contexts/permissions-context";
 import { useState, useEffect, useMemo } from "react";
-import { Plus, Edit, Trash2, GripVertical, Circle, CheckCircle2, XCircle, ChevronDown, ChevronUp, Target, User, Calendar, Clock, AlertCircle, Lock, MoreVertical, ArrowUp, ArrowDown, Link2, Files, ClipboardCopy, Search, X } from "lucide-react";
+import { Plus, Edit, Trash2, GripVertical, Circle, CheckCircle2, XCircle, ChevronDown, ChevronUp, Target, User, Calendar, Clock, AlertCircle, Lock, MoreVertical, ArrowUp, ArrowDown, Link2, Files, ClipboardCopy, Search, X, MessageSquare } from "lucide-react";
 import { TimerButton } from "@/components/time-tracker/timer-button";
 import { IssueTimeDisplay } from "@/components/time-tracker/issue-time-display";
 import { SLAIndicator } from "@/components/issues/sla-indicator";
@@ -31,6 +31,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -552,6 +553,12 @@ function SortableIssueCard({
                 <Files className="mr-2 h-4 w-4" />
                 Duplicate Issue
               </DropdownMenuItem>)}
+              <DropdownMenuItem asChild className="cursor-pointer">
+                <Link href={`/issues/${issue.id}`}>
+                  <MessageSquare className="mr-2 h-4 w-4" />
+                  Abrir e comentar
+                </Link>
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => onCopyLink(issue)} className="cursor-pointer">
                 <Link2 className="mr-2 h-4 w-4" />
                 Copy Issue Link
@@ -800,6 +807,12 @@ function SortableIssueCard({
           <Files className="mr-2 h-4 w-4" />
           Duplicate Issue
         </ContextMenuItem>)}
+        <ContextMenuItem asChild className="cursor-pointer">
+          <Link href={`/issues/${issue.id}`}>
+            <MessageSquare className="mr-2 h-4 w-4" />
+            Abrir e comentar
+          </Link>
+        </ContextMenuItem>
         <ContextMenuItem onClick={() => onCopyLink(issue)} className="cursor-pointer">
           <Link2 className="mr-2 h-4 w-4" />
           Copy Issue Link

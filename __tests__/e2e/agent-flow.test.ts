@@ -230,6 +230,7 @@ describe('proteção de rotas sem sessão (e2e)', () => {
     '/workspaces',
     '/time-tracking',
     '/maintenance',
+    '/issues/qualquer',
   ]
 
   test.each(paginas)('%s sem sessão → redireciona para /login', async (pathname) => {
@@ -367,6 +368,32 @@ describe('colaborador com acesso só a um projeto (e2e)', () => {
     expect((await post('/api/time-entries', { issueId: devIssueId }, devKey)).status).toBe(200)
     expect((await api('/api/time-tracking', {}, devKey)).status).toBe(200)
     expect((await api(path, { method: 'DELETE' }, devKey)).status).toBe(403)
+  })
+
+  test('dono e dev conversam na issue do dev', async () => {
+    const path = `/api/issues/${devIssueId}/comments`
+    const before = (await (await api(`/api/issues/${devIssueId}`, {}, devKey)).json()) as { updatedAt: string }
+
+    expect((await post(path, { content: 'pronto para revisão' }, devKey)).status).toBe(201)
+    expect((await post(path, { content: 'falta um teste' }, ownKey)).status).toBe(201)
+
+    const res = await api(path, {}, devKey)
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(text).not.toContain('password')
+    expect((JSON.parse(text) as Array<{ content: string }>).map((c) => c.content)).toEqual([
+      'pronto para revisão',
+      'falta um teste',
+    ])
+
+    const after = (await (await api(`/api/issues/${devIssueId}`, {}, devKey)).json()) as { updatedAt: string }
+    expect(Date.parse(after.updatedAt)).toBeGreaterThan(Date.parse(before.updatedAt))
+  })
+
+  test('o dev não lê nem comenta na issue do dono', async () => {
+    const path = `/api/issues/${ownerIssueId}/comments`
+    expect((await api(path, {}, devKey)).status).toBe(403)
+    expect((await post(path, { content: 'x' }, devKey)).status).toBe(403)
   })
 
   test('o dono continua vendo o trabalho do dev', async () => {

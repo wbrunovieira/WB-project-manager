@@ -287,6 +287,48 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/issues/{id}/comments:
+    parameters:
+      - { $ref: "#/components/parameters/idPath" }
+    get:
+      tags: [Issues]
+      summary: Comentários da issue (do mais antigo ao mais novo)
+      responses:
+        "200":
+          description: Lista de comentários
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Comment" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Issues]
+      summary: Comentar numa issue
+      description: O autor é o dono da credencial. Exige permissão de escrita na issue.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, minLength: 1, maxLength: 10000 }
+            example:
+              content: "Pronto para revisão: <link do PR>"
+      responses:
+        "201":
+          description: Comentário criado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Comment" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/issues/bulk:
     post:
       tags: [Issues]
@@ -1105,6 +1147,16 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
+    Comment:
+      type: object
+      properties:
+        id: { type: string }
+        content: { type: string }
+        issueId: { type: string }
+        authorId: { type: string }
+        author: { $ref: "#/components/schemas/UserLite" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     IssueCreate:
       type: object
       required: [title, workspaceId, statusId]
