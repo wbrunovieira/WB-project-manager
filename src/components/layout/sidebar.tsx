@@ -2,18 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, FolderKanban, Folder, Building2, Clock, Wrench, KeyRound } from "lucide-react";
+import { Home, FolderKanban, Folder, Building2, Clock, Wrench, KeyRound, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navigation = [
   { name: "Home", href: "/dashboard", icon: Home },
   { name: "My Issues", href: "/my-issues", icon: FolderKanban },
   { name: "Projects", href: "/projects", icon: Folder },
+  { name: "Equipe", href: "/team", icon: Users },
   { name: "Maintenance", href: "/maintenance", icon: Wrench },
   { name: "Time Tracking", href: "/time-tracking", icon: Clock },
   { name: "Workspaces", href: "/workspaces", icon: Building2 },
   { name: "API Keys", href: "/settings", icon: KeyRound },
 ];
+
+// Telas de quem tem o workspace
+const WORKSPACE_ONLY = ["/workspaces", "/team"];
 
 export function Sidebar({ isCollaborator = false }: { isCollaborator?: boolean }) {
   const pathname = usePathname();
@@ -32,7 +36,7 @@ export function Sidebar({ isCollaborator = false }: { isCollaborator?: boolean }
 
       {/* Navigation */}
       <nav className="flex-1 space-y-1 px-3 py-6">
-        {navigation.filter((item) => !(isCollaborator && item.href === "/workspaces")).map((item) => {
+        {navigation.filter((item) => !(isCollaborator && WORKSPACE_ONLY.includes(item.href))).map((item) => {
           const isActive = pathname === item.href;
           return (
             <Link

@@ -231,6 +231,7 @@ describe('proteção de rotas sem sessão (e2e)', () => {
     '/time-tracking',
     '/maintenance',
     '/issues/qualquer',
+    '/team',
   ]
 
   test.each(paginas)('%s sem sessão → redireciona para /login', async (pathname) => {
