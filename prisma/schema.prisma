@@ -30,6 +30,7 @@ model User {
   projectMemberships ProjectMember[]
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
+  attachments Attachment[]
 }
 
 /// Chave de API por usuário.
@@ -206,6 +207,7 @@ model Issue {
   reopenCount            Int          @default(0) // Number of times reopened after DONE
   createdAt              DateTime     @default(now())
   updatedAt              DateTime     @updatedAt
+  attachments Attachment[]
 
   @@unique([workspaceId, identifier])
   @@index([workspaceId])
@@ -288,8 +290,9 @@ model IssueLabel {
 // ============================================
 
 model Comment {
-  id        String   @id @default(cuid())
-  content   String
+  id          String       @id @default(cuid())
+  content     String
+  attachments Attachment[]
   issue     Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
   issueId   String
   author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
@@ -299,6 +302,26 @@ model Comment {
 
   @@index([issueId])
   @@index([authorId])
+}
+
+// Imagem anexada à issue (commentId nulo) ou a um comentário. O arquivo, sempre
+// WebP, fica no disco em <uploads>/<issueId>/<id>.webp
+model Attachment {
+  id         String   @id @default(cuid())
+  filename   String
+  size       Int
+  width      Int
+  height     Int
+  issue      Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  issueId    String
+  comment    Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  commentId  String?
+  uploader   User     @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  uploaderId String
+  createdAt  DateTime @default(now())
+
+  @@index([issueId])
+  @@index([commentId])
 }
 
 // ============================================

@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { IssueComments } from "@/components/issues/issue-comments";
 import { IssueEditButton } from "@/components/issues/issue-edit-button";
+import { IssueImages } from "@/components/issues/issue-images";
 import { issuePermissionsFor } from "@/lib/access";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -33,7 +34,11 @@ export default async function IssuePage({ params }: { params: Promise<{ issueId:
       assignee: person,
       creator: person,
       labels: { include: { label: true } },
-      comments: { include: { author: person }, orderBy: { createdAt: "asc" } },
+      comments: {
+        include: { author: person, attachments: { orderBy: { createdAt: "asc" } } },
+        orderBy: { createdAt: "asc" },
+      },
+      attachments: { where: { commentId: null }, orderBy: { createdAt: "asc" } },
     },
   });
 
@@ -43,6 +48,12 @@ export default async function IssuePage({ params }: { params: Promise<{ issueId:
   if (!issue || !permissions) {
     notFound();
   }
+
+  const toImage = (a: { id: string; filename: string; uploaderId: string }) => ({
+    id: a.id,
+    filename: a.filename,
+    canDelete: permissions.canManage || (permissions.canWrite && a.uploaderId === userId),
+  });
 
   const statuses = await prisma.status.findMany({
     where: { workspaceId: issue.workspaceId },
@@ -157,6 +168,12 @@ export default async function IssuePage({ params }: { params: Promise<{ issueId:
           </p>
         </section>
 
+        <IssueImages
+          issueId={issue.id}
+          canWrite={permissions.canWrite}
+          attachments={(issue.attachments ?? []).map(toImage)}
+        />
+
         <IssueComments
           issueId={issue.id}
           canWrite={permissions.canWrite}
@@ -165,6 +182,7 @@ export default async function IssuePage({ params }: { params: Promise<{ issueId:
             content: c.content,
             createdAt: c.createdAt.toISOString(),
             author: c.author.name ?? c.author.email,
+            attachments: (c.attachments ?? []).map(toImage),
           }))}
         />
       </div>

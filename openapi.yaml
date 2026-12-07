@@ -287,6 +287,75 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/issues/{id}/attachments:
+    parameters:
+      - { $ref: "#/components/parameters/idPath" }
+    get:
+      tags: [Issues]
+      summary: Imagens da issue e dos comentários
+      responses:
+        "200":
+          description: Lista de anexos
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Attachment" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Issues]
+      summary: Anexar imagens à issue
+      description: >
+        Qualquer formato de imagem comum (PNG, JPEG, WebP, GIF, AVIF, TIFF, SVG, BMP, HEIC),
+        sem limite de tamanho definido pela aplicação. O servidor converte para WebP,
+        reduz a no máximo 2560 px de largura e descarta os metadados.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: array, items: { type: string, format: binary } }
+      responses:
+        "201":
+          description: Anexos criados
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Attachment" }
+        "400": { description: Nenhum arquivo enviado }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "415": { description: Arquivo não reconhecido como imagem }
+  /api/attachments/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/idPath" }
+    get:
+      tags: [Issues]
+      summary: Baixar a imagem (WebP)
+      responses:
+        "200":
+          description: Arquivo
+          content:
+            image/webp:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Issues]
+      summary: Apagar a imagem (quem anexou ou quem administra o projeto)
+      responses:
+        "200": { description: Apagada }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/issues/{id}/comments:
     parameters:
       - { $ref: "#/components/parameters/idPath" }
@@ -307,10 +376,19 @@ paths:
     post:
       tags: [Issues]
       summary: Comentar numa issue
-      description: O autor é o dono da credencial. Exige permissão de escrita na issue.
+      description: >
+        O autor é o dono da credencial. Exige permissão de escrita na issue.
+        Para comentar com imagens, envie multipart/form-data (campos "content" e "file",
+        este repetível); o texto é opcional quando há imagem.
       requestBody:
         required: true
         content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                content: { type: string, maxLength: 10000 }
+                file: { type: array, items: { type: string, format: binary } }
           application/json:
             schema:
               type: object
@@ -1147,6 +1225,18 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
+    Attachment:
+      type: object
+      properties:
+        id: { type: string }
+        filename: { type: string }
+        size: { type: integer }
+        width: { type: integer }
+        height: { type: integer }
+        commentId: { type: string, nullable: true }
+        uploaderId: { type: string }
+        createdAt: { type: string, format: date-time }
+        url: { type: string }
     Comment:
       type: object
       properties:

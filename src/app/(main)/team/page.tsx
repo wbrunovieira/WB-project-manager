@@ -171,7 +171,7 @@ export default async function TeamPage({
                             <span className="font-medium text-gray-100">
                               {last.author.name ?? last.author.email}:
                             </span>{" "}
-                            {last.content}
+                            {last.content || "(imagem)"}
                           </p>
                         )}
                       </Link>

@@ -2,20 +2,35 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
 import { issuePermissionsFor } from "@/lib/access";
+import { attachmentSelect, filesFrom, removeFiles, storeImages, withUrl } from "@/lib/attachments";
+import { UnsupportedImageError } from "@/lib/images";
 import { z } from "zod";
 
-const createCommentSchema = z.object({
-  content: z
-    .string()
-    .trim()
-    .min(1, "Content is required")
-    .max(10000, "Content must have at most 10000 characters"),
-});
+const contentSchema = z
+  .string()
+  .trim()
+  .max(10000, "Content must have at most 10000 characters");
+
+/** JSON só com texto, ou multipart com texto e/ou imagens (campo "file"). */
+async function readComment(req: NextRequest) {
+  if (req.headers.get("content-type")?.startsWith("multipart/form-data")) {
+    const form = await req.formData();
+    return { content: form.get("content") ?? "", files: filesFrom(form) };
+  }
+  const body = (await req.json()) as { content?: unknown } | null;
+  return { content: body?.content, files: [] as File[] };
+}
 
 // Nunca `author: true`: devolveria o hash da senha
 const withAuthor = {
   author: { select: { id: true, name: true, email: true, avatar: true } },
+  attachments: { select: attachmentSelect, orderBy: { createdAt: "asc" } },
 } as const;
+
+const serialize = <T extends { attachments?: Array<{ id: string }> }>(comment: T) => ({
+  ...comment,
+  attachments: (comment.attachments ?? []).map(withUrl),
+});
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -45,7 +60,7 @@ export const GET = withAuth<Ctx>(async (req: NextRequest, userId: string, ctx) =
       orderBy: { createdAt: "asc" },
     });
 
-    return json(comments);
+    return json(comments.map(serialize));
   } catch (error) {
     console.error("Error fetching comments:", error);
     return json({ error: "Internal server error" }, 500);
@@ -57,11 +72,6 @@ export const POST = withAuth<Ctx>(async (req: NextRequest, userId: string, ctx) 
   const { id } = await ctx.params;
 
   try {
-    const validated = createCommentSchema.safeParse(await req.json());
-    if (!validated.success) {
-      return json({ error: validated.error.issues[0]?.message || "Validation failed" }, 400);
-    }
-
     const issue = await findIssue(id);
     if (!issue) return json({ error: "Issue not found" }, 404);
 
@@ -69,17 +79,51 @@ export const POST = withAuth<Ctx>(async (req: NextRequest, userId: string, ctx) 
       return json({ error: "Access denied" }, 403);
     }
 
-    // A issue comentada sobe em "My Issues", que ordena por updatedAt
-    const [comment] = await prisma.$transaction([
-      prisma.comment.create({
-        data: { content: validated.data.content, issueId: id, authorId: userId },
-        include: withAuthor,
-      }),
-      prisma.issue.update({ where: { id }, data: { updatedAt: new Date() } }),
-    ]);
+    const input = await readComment(req);
+    const validated = contentSchema.safeParse(input.content);
+    if (!validated.success) {
+      return json({ error: validated.error.issues[0]?.message || "Validation failed" }, 400);
+    }
+    if (!validated.data && input.files.length === 0) {
+      return json({ error: "Content is required" }, 400);
+    }
 
-    return json(comment, 201);
+    // Converte antes de criar: comentário não se edita, então não pode sair pela metade
+    const rows = input.files.length ? await storeImages(id, userId, input.files) : [];
+
+    try {
+      // A issue comentada sobe em "My Issues", que ordena por updatedAt
+      const [comment] = await prisma.$transaction([
+        prisma.comment.create({
+          data: {
+            content: validated.data,
+            issueId: id,
+            authorId: userId,
+            ...(rows.length
+              ? {
+                  attachments: {
+                    // issueId vai na linha; o commentId vem da relação
+                    create: rows.map(({ issueId, uploaderId, ...file }) => ({
+                      ...file,
+                      issue: { connect: { id: issueId } },
+                      uploader: { connect: { id: uploaderId } },
+                    })),
+                  },
+                }
+              : {}),
+          },
+          include: withAuthor,
+        }),
+        prisma.issue.update({ where: { id }, data: { updatedAt: new Date() } }),
+      ]);
+
+      return json(serialize(comment), 201);
+    } catch (error) {
+      await removeFiles(rows);
+      throw error;
+    }
   } catch (error) {
+    if (error instanceof UnsupportedImageError) return json({ error: error.message }, 415);
     console.error("Error creating comment:", error);
     return json({ error: "Internal server error" }, 500);
   }

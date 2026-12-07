@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withAuth, withCors } from "@/lib/api-auth";
+import { removeIssueFiles } from "@/lib/attachments";
 import { issuePermissionsFor } from "@/lib/access";
 import { invalidIssueRef } from "@/lib/issue-refs";
 import { z } from "zod";
@@ -314,6 +315,8 @@ export const DELETE = withAuth<{ params: Promise<{ id: string }> }>(async (
     await prisma.issue.delete({
       where: { id },
     });
+    // O banco apaga as linhas em cascata; os arquivos são por nossa conta
+    await removeIssueFiles(id);
 
     const response = NextResponse.json(
       { message: "Issue deleted successfully" },

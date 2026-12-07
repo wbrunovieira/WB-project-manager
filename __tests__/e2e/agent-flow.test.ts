@@ -402,3 +402,57 @@ describe('colaborador com acesso só a um projeto (e2e)', () => {
     expect(issues.map((i) => i.id)).toEqual(expect.arrayContaining([ownerIssueId, devIssueId]))
   })
 })
+
+describe('anexos de imagem (e2e)', () => {
+  // PNG 1x1
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
+    'base64'
+  )
+  const send = (path: string, content?: string, bytes: Buffer = png) => {
+    const form = new FormData()
+    if (content !== undefined) form.append('content', content)
+    form.append('file', new Blob([new Uint8Array(bytes)]), 'print.png')
+    return fetch(`${e2e.baseUrl}${path}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${e2e.apiKey}` },
+      body: form,
+    })
+  }
+
+  test('anexa na issue e no comentário, baixa em WebP e apaga', async () => {
+    const created = await api('/api/issues', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: 'com print',
+        workspaceId: e2e.workspaceId,
+        projectId: e2e.projectId,
+        statusId: e2e.statusTodoId,
+      }),
+    })
+    const { id } = (await created.json()) as { id: string }
+
+    const attached = await send(`/api/issues/${id}/attachments`)
+    expect(attached.status).toBe(201)
+    const [file] = (await attached.json()) as Array<{ id: string; url: string }>
+
+    const commented = await send(`/api/issues/${id}/comments`, '')
+    expect(commented.status).toBe(201)
+    const comment = (await commented.json()) as { attachments: unknown[] }
+    expect(comment.attachments).toHaveLength(1)
+
+    const download = await api(file.url)
+    expect(download.headers.get('content-type')).toBe('image/webp')
+    expect(Buffer.from(await download.arrayBuffer()).subarray(8, 12).toString()).toBe('WEBP')
+    expect((await api(file.url, {}, null)).status).toBe(401)
+
+    expect((await send(`/api/issues/${id}/attachments`, undefined, Buffer.from('texto'))).status).toBe(415)
+
+    // Grande o bastante para estourar limites padrão de 1 MB
+    const big = Buffer.concat([png, Buffer.alloc(12 * 1024 * 1024)])
+    expect((await send(`/api/issues/${id}/attachments`, undefined, big)).status).toBe(201)
+
+    expect((await api(file.url, { method: 'DELETE' })).status).toBe(200)
+    expect((await api(file.url)).status).toBe(404)
+  })
+})

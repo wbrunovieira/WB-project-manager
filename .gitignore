@@ -50,3 +50,6 @@ prisma/*.db-journal
 *~
 
 /src/generated/prisma
+
+# anexos enviados em desenvolvimento
+/data/

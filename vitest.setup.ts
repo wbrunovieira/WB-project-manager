@@ -73,6 +73,12 @@ vi.mock('@/lib/prisma', () => ({
       update: vi.fn(),
       delete: vi.fn(),
     },
+    attachment: {
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      create: vi.fn(),
+      delete: vi.fn(),
+    },
     projectMember: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),

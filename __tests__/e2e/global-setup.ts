@@ -123,6 +123,7 @@ export default async function setup(project: TestProject) {
         PORT: String(PORT),
         HOSTNAME: '127.0.0.1',
         DATABASE_URL: databaseUrl,
+        UPLOADS_DIR: path.join(tempDir, 'uploads'),
         API_KEY,
         // Fail-closed: sem esse env, Bearer válido recebe 401.
         API_KEY_USER_ID: context.userId,
